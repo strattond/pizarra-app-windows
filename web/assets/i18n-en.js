@@ -193,7 +193,7 @@ window.PIZARRA_EN = {
 "Calidad de los datos de este partido": "Data quality for this match",
 "Pizarra · Calibrar campo": "Pizarra · Calibrate pitch",
 "Busca un fotograma donde se vean líneas del campo.": "Find a frame where pitch lines are visible.",
-"Elige en el plano un punto (esquina, corte…) o una línea (banda, línea central…) y haz clic donde está en la imagen. En una línea vale cualquier sitio de su recorrido.": "Choose a point on the plan (corner, intersection…) or a line (touchline, halfway line…) and click where it is in the image. For a line, any spot along it works.",
+"Elige en el plano un punto (esquina, corte…) o una línea (banda, línea central…) y haz clic donde está en la imagen. En una línea vale cualquier sitio de su recorrido. Amplía la imagen con + para afinar.": "Choose a point on the plan (corner, intersection…) or a line (touchline, halfway line…) and click where it is in the image. For a line, any spot along it works. Enlarge the image with + for more precision.",
 "Comprueba que las líneas verdes encajan. Repite en 2–3 fotogramas (sobre todo tras giros grandes) y pulsa": "Check that the green lines match. Repeat on 2–3 frames (especially after big pans) and press",
 "Aplicar": "Apply",
 "Elige un punto en el plano →": "Choose a point on the plan →",

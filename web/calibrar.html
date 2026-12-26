@@ -20,7 +20,7 @@
     <h1 class="solo-lector">Calibrar campo</h1>
     <section class="steps">
       <div><b>1</b><span>Busca un fotograma donde se vean líneas del campo.</span></div>
-      <div><b>2</b><span>Elige en el plano un punto (esquina, corte…) o una línea (banda, línea central…) y haz clic donde está en la imagen. En una línea vale cualquier sitio de su recorrido.</span></div>
+      <div><b>2</b><span>Elige en el plano un punto (esquina, corte…) o una línea (banda, línea central…) y haz clic donde está en la imagen. En una línea vale cualquier sitio de su recorrido. Amplía la imagen con + para afinar.</span></div>
       <div><b>3</b><span>Comprueba que las líneas verdes encajan. Repite en 2–3 fotogramas (sobre todo tras giros grandes) y pulsa <i>Aplicar</i>.</span></div>
     </section>
 
@@ -42,6 +42,12 @@
           <button class="btn sm" data-step="30">+1 s</button>
           <button class="btn sm" data-step="300">+10 s</button>
           <div class="spacer"></div>
+          <span class="lupa" role="group" aria-label="Ampliar la imagen" title="También con un pellizco en el panel táctil, Control + rueda o las teclas + − 0. Con la imagen ampliada, arrástrala para moverla.">
+            <button class="btn sm" id="zoomOut" aria-label="Alejar" disabled>−</button>
+            <span class="mono" id="zoomLabel">1×</span>
+            <button class="btn sm" id="zoomIn" aria-label="Ampliar">+</button>
+            <button class="btn sm" id="zoomAll" disabled>Ver entera</button>
+          </span>
           <label class="check" title="Líneas blancas que Pizarra ha encontrado en este fotograma. Los clics cerca de una se pegan a ella (mantén Alt para no pegarlos)."><input type="checkbox" id="showLines" checked> Líneas detectadas</label>
           <label class="check" id="bgWrap" hidden title="Cámara fija: mediana de muchos fotogramas, sin jugadores tapando las líneas"><input type="checkbox" id="showBg"> Sin jugadores</label>
           <label class="check"><input type="checkbox" id="showCurrent" checked> Calibración actual</label>
@@ -100,6 +106,7 @@
   </main>
 
   <script src="assets/common.js"></script>
+  <script src="assets/lupa.js"></script>
   <script src="assets/calibrar.js"></script>
   <script src="assets/tour.js"></script>
 </body>
