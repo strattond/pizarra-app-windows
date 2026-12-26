@@ -10,6 +10,8 @@ Aquí, sin que nadie etiquete nada:
      (la misma camiseta al sol y a la sombra). Los dos conjuntos mayores son los equipos; el resto, árbitros, porteros y público;
   3. se repite con distintos tamaños y se queda lo que coincide; con lo seguro se entrena un clasificador para lo dudoso;
   4. cada seguimiento se parte donde el equipo cambia de forma sostenida.
+  5. en un partido largo la luz cambia: desde que un equipo casi desaparece se mira el contraste entre camiseta
+     y pantalón (`reparte`).
 Si no salen dos equipos claros no se toca nada: se queda el reparto anterior.
 """
 from __future__ import annotations
@@ -29,6 +31,9 @@ MIN_RECORTES = 150
 MIN_REPARTO, MIN_ACUERDO = 0.15, 0.7   # cada equipo, al menos esta parte de los recortes; y coincidencia entre pasadas
 CAMBIO = 0.004                         # probabilidad de que el seguimiento cambie de persona entre dos recortes
 PARECIDAS = 0.06                       # con más saltos que estos, las dos equipaciones se confunden: se avisa
+VENTANA_S, DESAPARECE = 600, 0.6       # en 9 vídeos sin cambio de luz, el equipo menor tiene 0,61–1 de los recortes del mayor
+SIN_EQUIPO = 0.15                      # lo que puede subir la gente sin equipo respecto al mejor rato del partido
+MUESTRAS = 9                           # con una sola muestra el resultado de un partido largo depende de la suerte
 MIN_TRAMO_S = 1.2                      # un cambio más corto es un cruce o un recorte malo, no otra persona
 
 _BL, _BA, _BB = np.linspace(0, 256, 5), np.r_[0, np.linspace(108, 168, 5), 256], np.r_[0, np.linspace(92, 180, 5), 256]
@@ -137,7 +142,7 @@ def _pasada(X, track, k, semilla) -> tuple[np.ndarray, float]:
     return de[g], float(n[com[1]].sum() / n.sum()) if len(com) > 1 else 0.0
 
 
-def descubre(X: np.ndarray, track: np.ndarray) -> tuple[np.ndarray | None, dict]:
+def descubre(X: np.ndarray, track: np.ndarray, muestra: int = 0) -> tuple[np.ndarray | None, dict]:
     """Probabilidad de cada recorte de ser del equipo 0, del 1 o de ninguno. None si no salen dos equipos claros."""
     inf = dict(recortes=len(X))
     if len(X) < MIN_RECORTES:
@@ -147,7 +152,7 @@ def descubre(X: np.ndarray, track: np.ndarray) -> tuple[np.ndarray | None, dict]
     if len(X) > MAX_AJUSTE:                                  # trozos seguidos, no recortes sueltos: la continuidad es parte del método
         orden = pd.Series(track).groupby(track).cumcount().to_numpy() // TROZO
         ts = pd.factorize(pd.MultiIndex.from_arrays([track, orden]))[0]
-        ids = np.random.default_rng(0).permutation(ts.max() + 1)
+        ids = np.random.default_rng(muestra).permutation(ts.max() + 1)
         sel = np.isin(ts, ids[np.cumsum(np.bincount(ts)[ids]) <= MAX_AJUSTE])
     Xs, ts = X[sel], ts[sel]
     pas = [_pasada(Xs, ts, k, s) for k in GRUPOS for s in SEMILLAS]
@@ -181,6 +186,67 @@ def descubre(X: np.ndarray, track: np.ndarray) -> tuple[np.ndarray | None, dict]
     p[:, lr.classes_] = lr.predict_proba(X)
     p[sel] = .5 * p[sel] + .5 * V
     return p / p.sum(1, keepdims=True), inf
+
+
+def contraste(X: np.ndarray) -> np.ndarray:
+    """Los mismos rasgos dando más peso a la diferencia entre camiseta y pantalón, que aguanta los cambios de luz (con el sol
+    bajo, un amarillo se ve blanco, pero su pantalón sigue siendo azul)."""
+    G = np.stack(np.meshgrid(*((b[1:] + b[:-1]) / 2 for b in (_BL, _BA, _BB)), indexing="ij"), -1).reshape(-1, 3)
+    a, b = (h / (h.sum(1, keepdims=True) + 1e-9) @ G for h in (X[:, :len(G)] ** 2, X[:, len(G):] ** 2))
+    return np.hstack([.3 * X, .4 * (a - b) / (60, 15, 15)]).astype(np.float32)
+
+
+def _parejas(c: np.ndarray, ventana: np.ndarray) -> dict:
+    """En cada ventana de tiempo, recortes del equipo menor entre los del mayor: en el campo hay casi los mismos de cada uno."""
+    out, lleno = {}, np.bincount(ventana).max()
+    for v in np.unique(ventana):
+        n = np.bincount(c[ventana == v], minlength=3)
+        if n.sum() >= max(4 * MIN_RECORTES, lleno / 2):      # un minuto suelto al final no dice nada
+            out[int(v)] = float(min(n[:2]) / max(n[:2].max(), 1))
+    return out
+
+
+def _alinea(p: np.ndarray, q: np.ndarray, donde: np.ndarray) -> np.ndarray | None:
+    """`q` llamando 0 y 1 a los mismos equipos que `p`; None si no hablan de los mismos dos."""
+    c, d = p.argmax(1), q.argmax(1)
+    k = donde & (c < 2) & (d < 2)
+    igual = float((c[k] == d[k]).mean()) if k.any() else .5
+    return None if .2 < igual < .8 else q if igual >= .8 else q[:, [1, 0, 2]]
+
+
+def _por_contraste(X: np.ndarray, track: np.ndarray) -> np.ndarray | None:
+    """`descubre` con `contraste` y varias muestras del partido: la media de las que coinciden."""
+    X, P = contraste(X), []
+    for k in range(MUESTRAS):
+        q, _ = descubre(X, track, muestra=k)
+        if q is not None:
+            q = q if not P else _alinea(P[0], q, np.ones(len(q), bool))
+        if q is not None:
+            P.append(q)
+    return np.mean(P, 0) if len(P) > MUESTRAS / 2 else None
+
+
+def reparte(X: np.ndarray, track: np.ndarray, segundos: np.ndarray) -> tuple[np.ndarray | None, dict]:
+    """`descubre` y, si a partir de algún rato un equipo se queda en la mitad o hay mucha más gente sin equipo (la luz ha
+    cambiado y se confunden), desde ahí con `contraste`. Solo entonces: en vídeos sin cambios de luz el contraste mete a más árbitros y porteros en los equipos."""
+    p, inf = descubre(X, track)
+    if p is None:
+        return p, inf
+    v = (segundos // VENTANA_S).astype(int)
+    pares = _parejas(p.argmax(1), v)
+    sin = {k: float((p[v == k].argmax(1) == 2).mean()) for k in pares}
+    mal = [k for k, x in pares.items() if x < DESAPARECE or sin[k] > min(sin.values()) + SIN_EQUIPO]
+    if not mal or len(mal) == len(pares):                    # sin un rato bueno no se sabe qué equipo es cada uno
+        return p, inf
+    q = _por_contraste(X, track)
+    q = None if q is None else _alinea(p, q, ~np.isin(v, mal))
+    if q is None:
+        return p, inf
+    tarde = v >= min(mal)                                    # la luz del final de la tarde no vuelve atrás
+    antes, ahora = (float((x[tarde].argmax(1) == 2).mean()) for x in (p, q))
+    if ahora >= antes:                                       # no recupera a los que se habían quedado sin equipo
+        return p, inf
+    return np.where(tarde[:, None], q, p), dict(inf, luz=dict(minuto=min(mal) * VENTANA_S // 60, sin_equipo=[round(antes, 2), round(ahora, 2)]))
 
 
 def lleva_dorsales(num: dict, antes: pd.DataFrame, ahora: pd.DataFrame) -> dict:
@@ -246,7 +312,7 @@ def corrige(video: str, dets: pd.DataFrame, meta: dict, m: dict | None = None) -
     ido (`team_split`) y, si se aplica, los colores de cada equipo. Si no salen dos equipos claros devuelve `dets` igual."""
     fps = float(meta.get("fps") or 25)
     m = m or muestrea(video, dets, fps, avisa=lambda p: print(f"equipos: {p}%", flush=True))
-    p, inf = descubre(m["X"], m["track"])
+    p, inf = reparte(m["X"], m["track"], m["frame"] / fps)
     meta["team_split"] = inf
     if p is None:
         return dets

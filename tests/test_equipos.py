@@ -127,5 +127,63 @@ class Equipos(unittest.TestCase):
         self.assertIs(equipos.corrige("", d, dict(fps=FPS), m), d)
 
 
+
+class CambioDeLuz(unittest.TestCase):
+    """Partido de 60 min: a partir del 40, con el sol bajo, el reparto normal deja a casi todo un equipo sin equipo."""
+    def setUp(self):
+        self.seg = np.arange(0, 3600, .4); n = len(self.seg)
+        self.de = np.arange(n) % 2                            # quién es de verdad
+        self.X, self.track = np.zeros((n, 288), np.float32), np.repeat(np.arange(n // 20 + 1), 20)[:n]
+
+    def p(self, c):
+        return np.full((len(c), 3), .05) + .85 * np.eye(3)[c]
+
+    def reparte(self, normal, contraste):
+        from unittest.mock import patch
+        with patch.object(equipos, "descubre", return_value=(self.p(normal), {})), \
+                patch.object(equipos, "_por_contraste", return_value=None if contraste is None else self.p(contraste)) as d:
+            p, inf = equipos.reparte(self.X, self.track, self.seg)
+        return p.argmax(1), inf, d.call_count
+
+    def test_se_rehace_desde_que_falla(self):
+        malo = np.where((self.seg >= 2400) & (self.de == 1) & (np.arange(len(self.seg)) % 10 > 1), 2, self.de)
+        c, inf, _ = self.reparte(malo, 1 - self.de)           # el contraste llama al revés a los equipos: se alinea
+        np.testing.assert_array_equal(c, self.de)
+        self.assertEqual(inf["luz"]["minuto"], 40)
+
+    def test_sin_cambio_de_luz_ni_se_prueba(self):
+        c, inf, veces = self.reparte(self.de, None)
+        np.testing.assert_array_equal(c, self.de)
+        self.assertEqual((veces, "luz" in inf), (0, False))
+
+    def test_si_no_mejora_se_queda_como_estaba(self):
+        malo = np.where((self.seg >= 2400) & (self.de == 1), 2, self.de)
+        for otro in (None, malo, np.random.default_rng(0).integers(0, 2, len(malo))):
+            c, inf, _ = self.reparte(malo, otro)
+            np.testing.assert_array_equal(c, malo); self.assertNotIn("luz", inf)
+
+    def test_votan_las_muestras_que_coinciden(self):
+        from unittest.mock import patch
+        mala = np.random.default_rng(1).integers(0, 2, len(self.de))
+        L = [(self.p(self.de), {}), (self.p(1 - self.de), {}), (self.p(mala), {}), (None, {}), (self.p(self.de), {})] + [(self.p(self.de), {})] * (equipos.MUESTRAS - 5)
+        with patch.object(equipos, "descubre", side_effect=L):
+            np.testing.assert_array_equal(equipos._por_contraste(self.X, self.track).argmax(1), self.de)
+        with patch.object(equipos, "descubre", side_effect=[(None, {})] * (equipos.MUESTRAS - 1) + L[:1]):
+            self.assertIsNone(equipos._por_contraste(self.X, self.track))
+
+    def test_un_minuto_suelto_no_cuenta(self):
+        c = np.where(self.seg >= 3000, 0, self.de)
+        self.assertNotIn(5, equipos._parejas(c[self.seg < 3060], (self.seg[self.seg < 3060] // 600).astype(int)))
+
+    def test_contraste(self):
+        """Una equipación entera de un color casi no tiene contraste, al sol o a la sombra; amarillo con azul, sí, aun quemado."""
+        def salto(cam, pan):
+            r = np.full((60, 26, 3), (50, 120, 70), np.uint8); r[9:28, 6:20], r[28:40, 7:19] = cam, pan
+            return np.linalg.norm(equipos.contraste(equipos.rasgo(r)[0][None])[0, 288:])
+        blanco = max(salto((250, 252, 252), (250, 252, 252)), salto((150, 140, 140), (150, 140, 140)))
+        amarillo = min(salto((190, 245, 252), (235, 200, 140)), salto((40, 170, 190), (150, 70, 30)))
+        self.assertLess(3 * blanco, amarillo)
+
+
 if __name__ == "__main__":
     unittest.main()
