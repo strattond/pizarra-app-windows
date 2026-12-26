@@ -10,6 +10,23 @@ const C = {
 };
 const video = $("video"), overlay = $("overlay"), plan = $("plan");
 
+// ---------- lupa: ampliar la imagen para marcar mejor ----------
+let lupa = { z: 1, x: 0, y: 0 };
+const pxPantalla = () => C.w / (overlay.getBoundingClientRect().width * lupa.z);   // píxeles del vídeo que ocupa uno de la pantalla
+function ponLupa(l) {
+  lupa = l;
+  const css = Lupa.css(l, C.w, C.h);
+  for (const el of [video, $("bgLayer"), $("lineLayer")]) el.style.transform = css;
+  $("zoomLabel").textContent = `${fmt(l.z, l.z % 1 ? 1 : 0)}×`;
+  $("zoomOut").disabled = $("zoomAll").disabled = l.z <= 1; $("zoomIn").disabled = l.z >= Lupa.MAX;
+  drawOverlay();
+}
+// con los botones se amplía hacia lo que se está marcando; si no hay nada, hacia el centro de lo que se ve
+function amplia(k, en) {
+  const p = ptsOf(C.frame).find((q) => q.id === C.selPoint);
+  ponLupa(Lupa.amplia(lupa, lupa.z * k, ...(en || (p && [p.x, p.y]) || (C.selected && mira) || Lupa.aVideo(lupa, .5, .5, C.w, C.h)), C.w, C.h));
+}
+
 // ---------- utilidades ----------
 const ptsOf = (f) => C.anchors.get(f) || [];
 // Los clics sobre una línea se guardan como "ln_medio#2": la base es la línea y el sufijo, el número de clic
@@ -86,7 +103,8 @@ let mira = null;                                          // dónde está la mir
 function drawOverlay() {
   const { ctx, w } = fitCanvas(overlay);
   ctx.clearRect(0, 0, overlay.width, overlay.height);
-  const s = w / C.w;
+  const s = w / C.w * lupa.z;
+  ctx.translate(-lupa.x * s, -lupa.y * s);
   const H = juicioH(C.frame);
   if (H) {
     const Hpi = homInv(H);
@@ -233,11 +251,11 @@ function loadLines() {
     } catch (e) { /* sin capa: se sigue marcando a mano */ }
   }, 200);
 }
-// el clic se pega al píxel de línea detectada más cercano (radio ~14 px de pantalla), salvo con Alt
+// el clic se pega al píxel de línea detectada más cercano (radio ~14 px de pantalla: al ampliar, menos vídeo), salvo con Alt
 function snap(x, y, e) {
   if (!C.mask || e.altKey) return [x, y];
   const { w, h, data } = C.mask, sx = w / C.w, sy = h / C.h;
-  const R = Math.round(14 * C.w / overlay.getBoundingClientRect().width * sx);
+  const R = Math.max(1, Math.round(14 * pxPantalla() * sx));
   const cx = Math.round(x * sx), cy = Math.round(y * sy);
   let best = null, bd = R * R + 1;
   for (let dy = -R; dy <= R; dy++) {
@@ -270,7 +288,7 @@ video.addEventListener("seeked", () => { render(); loadLines(); });
 // ---------- interacción ----------
 function imgCoords(e) {
   const r = overlay.getBoundingClientRect();
-  return [(e.clientX - r.left) * C.w / r.width, (e.clientY - r.top) * C.h / r.height];
+  return Lupa.aVideo(lupa, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, C.w, C.h);
 }
 // con el teclado: en el plano las flechas eligen el punto; en el vídeo mueven la mira (o el punto ya elegido) e Intro marca
 plan.addEventListener("keydown", (e) => {
@@ -283,10 +301,10 @@ plan.addEventListener("keydown", (e) => {
   plan.setAttribute("aria-label", C.byId[C.selected].name);
 });
 overlay.addEventListener("keydown", (e) => {
-  const d = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key], k = e.shiftKey ? 20 : 2;
+  const d = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key], k = (e.shiftKey ? 20 : 2) / lupa.z;
   const p = !C.selected && C.selPoint && ptsOf(C.frame).find((q) => q.id === C.selPoint);
   if (d && p) { p.x = Math.round((p.x + d[0] * k / 2) * 10) / 10; p.y = Math.round((p.y + d[1] * k / 2) * 10) / 10; C.dirty = true; }
-  else if (d && C.selected) { mira ??= [C.w / 2, C.h / 2]; mira = [Math.max(0, Math.min(C.w, mira[0] + d[0] * k)), Math.max(0, Math.min(C.h, mira[1] + d[1] * k))]; }
+  else if (d && C.selected) { mira ??= [C.w / 2, C.h / 2]; mira = [Math.max(0, Math.min(C.w, mira[0] + d[0] * k)), Math.max(0, Math.min(C.h, mira[1] + d[1] * k))]; ponLupa(Lupa.sigue(lupa, ...mira, C.w, C.h)); }
   else if (e.key === "Enter" && C.selected) { mira ??= [C.w / 2, C.h / 2]; marcar(...mira); e.preventDefault(); return; }
   else return;
   e.preventDefault(); e.stopPropagation(); render();
@@ -295,10 +313,10 @@ overlay.addEventListener("focus", () => render()); overlay.addEventListener("blu
 overlay.addEventListener("pointerdown", (e) => {
   const [x, y] = imgCoords(e);
   const pts = ptsOf(C.frame);
-  const near = pts.find((p) => Math.hypot(p.x - x, p.y - y) < 18 * C.w / overlay.getBoundingClientRect().width);
+  const near = pts.find((p) => Math.hypot(p.x - x, p.y - y) < 18 * pxPantalla());
   if (near && !C.selected) { C.selPoint = near.id; C.drag = near; overlay.setPointerCapture(e.pointerId); render(); return; }
-  if (!C.selected) { toast("Primero elige en el plano qué punto o línea vas a marcar"); return; }
-  marcar(...snap(x, y, e));
+  // con la imagen ampliada, arrastrar la mueve; un clic sin mover marca, al soltar
+  C.pan = { x: e.clientX, y: e.clientY, de: lupa, movida: false }; overlay.setPointerCapture(e.pointerId);
 });
 function marcar(sxp, syp) {
   const pts = ptsOf(C.frame), px = Math.round(sxp * 10) / 10, py = Math.round(syp * 10) / 10;
@@ -316,12 +334,34 @@ function marcar(sxp, syp) {
   render();
 }
 overlay.addEventListener("pointermove", (e) => {
+  if (C.pan) {
+    const dx = e.clientX - C.pan.x, dy = e.clientY - C.pan.y;
+    if (Math.hypot(dx, dy) > 5) C.pan.movida = true;
+    if (C.pan.movida && lupa.z > 1) ponLupa(Lupa.ajusta({ z: lupa.z, x: C.pan.de.x - dx * pxPantalla(), y: C.pan.de.y - dy * pxPantalla() }, C.w, C.h));
+    return;
+  }
   if (!C.drag) return;
   const [x, y] = imgCoords(e);
   C.drag.x = Math.round(x * 10) / 10; C.drag.y = Math.round(y * 10) / 10; C.dirty = true;
   drawOverlay();
 });
-overlay.addEventListener("pointerup", () => { if (C.drag) { C.drag = null; render(); } });
+overlay.addEventListener("pointerup", (e) => {
+  if (C.drag) { C.drag = null; render(); return; }
+  const pan = C.pan; C.pan = null;
+  if (!pan || (pan.movida && lupa.z > 1)) return;
+  if (!C.selected) { toast("Primero elige en el plano qué punto o línea vas a marcar"); return; }
+  marcar(...snap(...imgCoords(e), e));
+});
+overlay.addEventListener("pointercancel", () => { C.pan = null; if (C.drag) { C.drag = null; render(); } });
+// pellizco en el panel táctil (llega como Ctrl + rueda) o Ctrl/Cmd + rueda: ampliar; con la imagen ampliada, la rueda sola la mueve
+overlay.addEventListener("wheel", (e) => {
+  const u = e.deltaMode ? 16 : 1;
+  if (e.ctrlKey || e.metaKey) { e.preventDefault(); amplia(Math.exp(-Math.max(-60, Math.min(60, e.deltaY * u)) * .01), imgCoords(e)); }
+  else if (lupa.z > 1) { e.preventDefault(); ponLupa(Lupa.ajusta({ z: lupa.z, x: lupa.x + e.deltaX * u * pxPantalla(), y: lupa.y + e.deltaY * u * pxPantalla() }, C.w, C.h)); }
+}, { passive: false });
+$("zoomIn").onclick = () => amplia(2);
+$("zoomOut").onclick = () => amplia(.5);
+$("zoomAll").onclick = () => ponLupa({ z: 1, x: 0, y: 0 });
 
 plan.addEventListener("click", (e) => {
   const r = plan.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
@@ -351,7 +391,8 @@ $("slider").addEventListener("input", (e) => goto(+e.target.value));
 $("showCurrent").addEventListener("change", drawOverlay);
 window.addEventListener("keydown", (e) => {
   if (e.target.matches("input, textarea, select")) return;
-  if (e.key === "ArrowRight") { e.preventDefault(); goto(C.frame + (e.shiftKey ? C.fps : 1)); }
+  if (!e.ctrlKey && !e.metaKey && ["+", "-", "0"].includes(e.key)) { e.preventDefault(); $({ "+": "zoomIn", "-": "zoomOut", 0: "zoomAll" }[e.key]).click(); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); goto(C.frame + (e.shiftKey ? C.fps : 1)); }
   else if (e.key === "ArrowLeft") { e.preventDefault(); goto(C.frame - (e.shiftKey ? C.fps : 1)); }
   else if (e.key === "Escape") { C.selected = null; C.selPoint = null; render(); }
   else if ((e.key === "Delete" || e.key === "Backspace") && C.selPoint) {
@@ -457,6 +498,7 @@ async function ponCampo() {
   C.lines = (lm.lines || []).map((l) => ({ ...l, line: true, x: l.axis === "x" ? l.value : NaN, y: l.axis === "y" ? l.value : NaN }));
   C.byId = Object.fromEntries([...lm.points, ...C.lines].map((p) => [p.id, p]));
   C.fps = C.data.meta.fps; C.n = C.data.meta.frames; C.w = C.data.meta.width; C.h = C.data.meta.height;
+  $("frameWrap").style.aspectRatio = `${C.w} / ${C.h}`;      // si no es 16:9, con franjas negras los clics caerían desplazados
   setPitchProfile(C.data.meta.profile);
 }
 
