@@ -23,6 +23,9 @@ SALIDA_S = 0.4         # al arrancar se le ve de nuevo, ya lejos del sitio, en e
 CONF_0, SALTO, HUECO = 0.2, 2.0, 0.05
 CLARO = 0.7                                                # así de claro vale aunque se vea suelto
 VEL_MAX, MEMORIA_S = 0.6, 1.0                              # lados de imagen por segundo; tiempo que se sigue sin verlo
+# botas y manos: tramos poco claros y encima de un jugador (medido en 5d6a, e2b6 y 14f4: ver la ficha A-12)
+DUDOSO, ENCIMA, PEGADO = 0.6, 0.7, 0.02                    # confianza mediana, parte del tramo, y alturas de jugador de margen
+TRAMO_S = 0.4                                              # sin verlo más de este tiempo, empieza otro tramo
 
 def fondo(meta: dict) -> dict | None:
     """Movimiento del fondo entre fotogramas: el medido o, con cámara fija, ninguno."""
@@ -240,3 +243,23 @@ def elige(cand: pd.DataFrame, flow: dict | None, fps: float, lado: float, cortes
     mueve = cand[~quietos(cand, flow, fps, lado)].reset_index(drop=True)
     b = mueve[trayecto(mueve, flow, fps, lado, cortes, salto_f)].sort_values("frame", kind="stable").reset_index(drop=True)
     return b, int(cand["frame"].nunique() - mueve["frame"].nunique())
+
+
+def sin_botas(ball: pd.DataFrame, personas: pd.DataFrame, fps: float, paso: float = 1.0) -> tuple[pd.DataFrame, int]:
+    """(el balón sin los tramos que son botas o manos, cuántos fotogramas se quitan). Una bota se mueve y sigue un camino como un
+    balón, pero se ve poco clara y siempre encima de un jugador; el balón a la sombra también se ve poco claro, pero suelto."""
+    if not len(ball) or not len(personas):
+        return ball, 0
+    b = ball.sort_values("frame", kind="stable").reset_index(drop=True)
+    tramo = (b["frame"].diff() > max(round(TRAMO_S * fps), 2 * paso)).cumsum().to_numpy()
+    p = personas[personas["frame"].isin(b["frame"])]
+    if "cls" in p:
+        p = p[p["cls"] != 0]                               # 0 es el balón
+    j = b[["frame", "x_px", "y_px"]].reset_index(names="fila").merge(p[["frame", "x1", "y1", "x2", "y2"]], on="frame")
+    dx = np.maximum(0, np.maximum(j["x1"] - j["x_px"], j["x_px"] - j["x2"]))
+    dy = np.maximum(0, np.maximum(j["y1"] - j["y_px"], j["y_px"] - j["y2"]))
+    encima = np.zeros(len(b), bool)
+    encima[j["fila"][np.hypot(dx, dy) < PEGADO * (j["y2"] - j["y1"])].unique()] = True
+    t = pd.DataFrame(dict(t=tramo, conf=b["conf"], encima=encima)).groupby("t").agg(conf=("conf", "median"), encima=("encima", "mean"))
+    fuera = np.isin(tramo, t.index[(t["conf"] < DUDOSO) & (t["encima"] >= ENCIMA)])
+    return b[~fuera].reset_index(drop=True), int(fuera.sum())

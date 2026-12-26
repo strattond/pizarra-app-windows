@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from analytics.balon_quieto import elige, fondo, quietos, sobran, a_buscar, entre, trayecto  # noqa: E402
+from analytics.balon_quieto import elige, fondo, quietos, sobran, a_buscar, entre, sin_botas, trayecto  # noqa: E402
 
 FPS, W, N = 25, 1920, 500
 PASO = 3.0                                                # la cámara gira: el fondo se mueve 3 px por fotograma
@@ -28,6 +28,31 @@ def b(filas):
 rng = np.random.default_rng(0)
 repuesto = lambda fs: [(f, 1800 - PASO * f + rng.normal(0, 1), 300 + rng.normal(0, 1), .8) for f in fs]  # noqa: E731
 juego = lambda fs: [(f, 400 + 8 * f % 1200, 600 + 40 * np.sin(f / 9), .4) for f in fs]  # noqa: E731
+
+
+class Botas(unittest.TestCase):
+    """Un jugador en x 100–140, y 100–200 en todos los fotogramas, salvo que se diga otra cosa."""
+    def quita(self, x, y, conf, frames=range(0, 40, 2), personas=None):
+        ball = pd.DataFrame(dict(frame=list(frames), x_px=x, y_px=y, conf=conf))
+        p = pd.DataFrame(dict(frame=list(frames), cls=2, x1=100, y1=100, x2=140, y2=200)) if personas is None else personas
+        return sin_botas(ball, p, 25.0, 2)
+
+    def test_poco_claro_y_encima_de_un_jugador(self):
+        self.assertEqual((len(self.quita(120, 198, .4)[0]), self.quita(120, 198, .4)[1]), (0, 20))
+
+    def test_se_quedan_el_claro_y_el_suelto(self):
+        self.assertEqual(self.quita(120, 198, .8)[1], 0)
+        self.assertEqual(self.quita(300, 198, .4)[1], 0)
+
+    def test_cada_tramo_se_juzga_solo(self):
+        frames = [*range(0, 20, 2), *range(60, 80, 2)]
+        r, n = self.quita([120] * 10 + [300] * 10, 198, .4, frames)
+        self.assertEqual((n, r["frame"].min()), (10, 60))
+
+    def test_un_balon_no_es_una_persona_y_sin_nadie(self):
+        balon = pd.DataFrame(dict(frame=range(0, 40, 2), cls=0, x1=100, y1=100, x2=140, y2=200))
+        self.assertEqual(self.quita(120, 198, .4, personas=balon)[1], 0)
+        self.assertEqual(self.quita(120, 198, .4, personas=balon.iloc[:0])[1], 0)
 
 
 class Quieto(unittest.TestCase):
