@@ -88,13 +88,21 @@ if __name__ == "__main__":
                 pitch = replace(pitch, length=float(medido["length"]), width=float(medido["width"]))
             meta["profile"] = pitch.to_dict(); meta["pitch_m"] = [pitch.length, pitch.width]
         # color de equipación con el cálculo actual (sin volver a detectar)
-        from analytics.pipeline import KIT_COLORS_V, kit_colors_from_video
-        if meta.get("kit_colors_v") != KIT_COLORS_V and (out / "tracks.csv").exists():
+        from analytics.pipeline import KIT_COLORS_V, kit_colors_from_video, kits_iguales
+        if (meta.get("kit_colors_v") != KIT_COLORS_V or kits_iguales(meta.get("kit_colors"))) and (out / "tracks.csv").exists():
             _tr = pd.read_csv(out / "tracks.csv", usecols=["track_id", "team_label"]).drop_duplicates("track_id")
             _kc = kit_colors_from_video(a.video, dets, dict(zip(_tr["track_id"], _tr["team_label"])))
             if len(_kc) in (0, 2):                       # vacío = los dos iguales: colores por defecto
                 meta["kit_colors"] = _kc; meta["kit_colors_v"] = KIT_COLORS_V
                 print(f"colores de equipación: {_kc or 'iguales en los dos equipos, por defecto'}", flush=True)
+        # partidos cuyo balón ya se eligió por trayectoria, pero antes de saber quitar botas y manos. En los más antiguos
+        # (balón por confianza) no compensa: la bota y el balón se alternan en el mismo tramo
+        if a.equipos and meta.get("ball_chosen") and meta.get("ball_boot_frames") is None and "conf" in ball:
+            from analytics.balon_quieto import sin_botas
+            ball, meta["ball_boot_frames"] = sin_botas(ball, dets, meta["fps"], meta.get("frame_stride") or 1)
+            ball.to_csv(out / "ball_raw.csv", index=False)
+            (out / "meta.json").write_text(json.dumps(meta, indent=2, default=float))   # van juntos
+            print(f"balón: en {meta['ball_boot_frames']} fotogramas era una bota o una mano", flush=True)
     else:
         # la calibración de un análisis anterior depende solo del vídeo (y de las medidas del campo): se guarda para
         # quedarse con ella si encaja mejor que la nueva (p. ej. la mejorada con anclas automáticas o a mano)

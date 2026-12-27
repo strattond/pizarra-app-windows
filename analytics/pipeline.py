@@ -609,12 +609,12 @@ def kit_colors_from_video(video: Path, dets: pd.DataFrame, team_of_track: dict, 
                 doms.append(dom)
         if doms:
             groups[k] = kit_groups(np.stack(doms))
-    out = {k: kit_hex(g[0][1]) for k, g in groups.items()}
-    hx = lambda h: np.array([int(h[5:7], 16), int(h[3:5], 16), int(h[1:3], 16)], float)    # "#rrggbb" → BGR
+    out = dict(zip("AB", kit_pareja(groups["A"][0][1], groups["B"][0][1]))) if len(groups) == 2 else \
+        {k: kit_hex(g[0][1]) for k, g in groups.items()}
     # si los dos salen iguales (el clasificador mezcló equipaciones en uno), el que tiene un segundo color con peso
     # suficiente y distinto del otro equipo se queda con ese
     if len(groups) == 2 and (_lab_dist(groups["A"][0][1], groups["B"][0][1]) < 18
-                             or _lab_dist(hx(out["A"]), hx(out["B"])) < 18):
+                             or kits_iguales(out)):
         for k, o in (("B", "A"), ("A", "B")):
             alt = [c for share, c in groups[k][1:] if share >= 0.25 and _lab_dist(c, groups[o][0][1]) >= 25]
             if alt:
@@ -658,15 +658,17 @@ def kit_groups(doms: np.ndarray) -> list:
     return sorted(gs, key=lambda g: -g[0])
 
 
-def kit_hex(bgr: np.ndarray) -> str:
+def kit_hex(bgr: np.ndarray, con_tono: bool = False) -> str:
     """Color de equipación legible en la interfaz: se conserva el tono, pero se evita casi negro (invisible
-    sobre fondo oscuro) y se aviva un poco la saturación, que la compresión de vídeo apaga."""
+    sobre fondo oscuro) y se aviva un poco la saturación, que la compresión de vídeo apaga. `con_tono`: se sabe que no es blanca."""
     hsv = cv2.cvtColor(np.uint8([[np.clip(bgr, 0, 255)]]), cv2.COLOR_BGR2HSV)[0, 0].astype(float)
-    whiteish = hsv[2] > 170 and hsv[1] < 70        # blanca o crema (la compresión tiñe el blanco)
+    whiteish = not con_tono and hsv[2] > 170 and hsv[1] < 70        # blanca o crema (la compresión tiñe el blanco)
     # negra o muy oscura con el tinte verdoso de la hierba o de la luz (un azul marino conserva su tono)
     darkish = hsv[2] < 85 and (hsv[1] < 60 or 15 <= hsv[0] <= 90)
     if whiteish:
         hsv[1] = min(hsv[1], 12)
+    elif con_tono:                                 # pálida por el sol: que se reconozca el tono
+        hsv[1] = float(np.clip(hsv[1] * 1.8, 130, 255))
     elif darkish:
         hsv[1] = min(hsv[1], 30)
     elif hsv[1] > 35 and hsv[2] > 150 and hsv[1] < 150:
@@ -682,6 +684,31 @@ def kit_hex(bgr: np.ndarray) -> str:
         hsv[2] = max(hsv[2], min(200.0, hsv[2] * 1.5))
     b, g, r = cv2.cvtColor(np.uint8([[hsv]]), cv2.COLOR_HSV2BGR)[0, 0]
     return f"#{r:02x}{g:02x}{b:02x}"
+
+
+PALIDA = 14             # diferencia de tono (a, b de Lab) entre dos camisetas claras a partir de la cual una no es blanca
+
+
+def _hex_bgr(h: str) -> np.ndarray:
+    return np.array([int(h[i:i + 2], 16) for i in (5, 3, 1)], float)
+
+
+def kits_iguales(kits: dict | None) -> bool:
+    """¿Se guardó casi el mismo color para los dos equipos?"""
+    return bool(kits) and len(kits) == 2 and _lab_dist(*map(_hex_bgr, kits.values())) < 18
+
+
+def kit_pareja(a: np.ndarray, b: np.ndarray) -> list:
+    """Colores (hex) de los dos equipos. Con mucho sol un amarillo sale tan pálido que `kit_hex` lo toma por blanco teñido: si
+    los dos acaban iguales pero uno tiene bastante más tono que el otro, a ese se le deja su tono."""
+    out = [kit_hex(a), kit_hex(b)]
+    if not kits_iguales(dict(zip("AB", out))):
+        return out
+    ab = [cv2.cvtColor(np.uint8([[np.clip(x, 0, 255)]]), cv2.COLOR_BGR2LAB)[0, 0, 1:].astype(float) - 128 for x in (a, b)]
+    if np.linalg.norm(ab[0] - ab[1]) >= PALIDA:
+        k = int(np.linalg.norm(ab[1]) > np.linalg.norm(ab[0]))
+        out[k] = kit_hex((a, b)[k], con_tono=True)
+    return out
 
 
 def _frames_ahead(video: Path, total: int, stride: int, ahead: int = 8, desde: int = 0):
