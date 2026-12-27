@@ -475,7 +475,8 @@ def run_recalibration(mid: str) -> None:
                 set_progress(mid, "recompute", 0.5)
     log.close()
     if p.wait() != 0:
-        raise RuntimeError(f"Calibration failed. See output/{mid}.calib.log")
+        por = re.findall(r"^MOTIVO: (.+)$", buf, re.M)
+        raise RuntimeError(por[-1].strip() if por else f"Calibration failed. See output/{mid}.calib.log")
 
 
 def send_report(rep: dict) -> dict:

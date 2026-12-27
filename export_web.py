@@ -310,6 +310,7 @@ def main(clip: str, video: str | None = None, white_team=None) -> None:
                 t.pop("pseg"); t.pop("pname", None); t.pop("pname_src", None)
         official = dict(source="dorsales", by_number=n_num, linked=n_link, conflicts=n_conf, limited=n_lim,
                         ghost_names=ghost_names, goals=[], formations={})
+    completa_referencias(clip)                             # con el análisis anterior, antes de cambiar las etiquetas
     remap_manual_names(clip, boxes, out_tracks)             # nombres puestos a mano: al jugador de su recuadro
     remap_track_roles(clip, boxes, out_tracks)              # correcciones de equipo y rol, igual
     remap_revisiones(clip, boxes, out_tracks, tactics["moments"], fps)
@@ -387,6 +388,27 @@ def write_thumbnail(video: Path, dst: Path, n_frames: int) -> None:
 
 
 DEMO_CLIPS = ["0bfacc_0", "2e57b9_0", "08fd33_0", "573e61_0", "121364_0"]
+
+
+def completa_referencias(clip: str) -> None:
+    """Pone recuadro de referencia a los nombres y correcciones de equipo que no lo tienen, con los datos web del
+    análisis anterior (todavía sin sobrescribir)."""
+    from analytics.manual_names import completa_refs
+    faltan = lambda m: any(set(m.get(k) or {}) - set(m.get(f"{k}_ref") or {}) for k in ("players", "track_roles"))
+    antes = ROOT / "web" / "data" / f"{clip}.json"
+    if not antes.exists() or not any(m["id"] == clip and faltan(m) for m in biblioteca.leer()):
+        return
+    try:
+        d = json.loads(antes.read_text())
+        boxes, tracks = d["boxes"], d["tracks"]
+    except (OSError, ValueError, KeyError):
+        return
+    with biblioteca.editar() as matches:
+        for m in matches:
+            if m["id"] == clip:
+                for k in ("players", "track_roles"):
+                    if m.get(k):
+                        m[f"{k}_ref"] = completa_refs(m[k], m.get(f"{k}_ref") or {}, boxes, tracks)
 
 
 def remap_manual_names(clip: str, boxes: list, tracks: list) -> None:

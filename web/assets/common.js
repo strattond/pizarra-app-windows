@@ -22,6 +22,27 @@ const fmt = (v, d = 0) => {
 };
 const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const $ = (id) => document.getElementById(id);
+/** Campo puesto con los puntos del entrenador, que encaja en ellos pero no en todo el vídeo: ni «al azar» ni fiable del todo. */
+const campoAMedias = (meta) => meta?.calibration?.method === "marcas" && meta.calibration.marks_px <= 8 && ["mala", "dudosa"].includes(meta.calibration_check?.label);
+/** «12:30» o «12» (minutos) → segundos; null si no se entiende. */
+function segundosDe(txt) {
+  const m = /^\s*(\d{1,3})(?::([0-5]?\d))?\s*$/.exec(txt || "");
+  return m ? +m[1] * 60 + +(m[2] || 0) : null;
+}
+/** Tramo [desde, hasta] en fotogramas: ordenado, dentro del vídeo y de 2 segundos como poco. */
+function tramoValido(a, b, n, fps) {
+  const min = Math.min(n - 1, Math.round(2 * fps)), tope = (f) => Math.max(0, Math.min(n - 1, Math.round(f)));
+  let [fa, fb] = [tope(Math.min(a, b)), tope(Math.max(a, b))];
+  if (fb - fa < min) { fb = Math.min(n - 1, fa + min); fa = Math.max(0, fb - min); }
+  return [fa, fb];
+}
+/** Fases de un tramo, contadas como en el resumen del partido entero (phase_summary). */
+function fasesDelTramo(fases, equipo, [fa, fb]) {
+  const en = (fases || []).filter((p) => p.start >= fa && p.start <= fb), de = (t, propio = true) => en.filter((p) => p.type === t && (p.team === equipo) === propio);
+  const area = (l) => l.filter((p) => p.outcome === "area").length, tr = de("transicion_ofensiva"), rec = de("transicion_ofensiva", false);
+  return { static_attack_s: de("ataque_estatico").reduce((s, p) => s + (p.dur || 0), 0), transitions: tr.length, transitions_to_box: area(tr),
+    transitions_received: rec.length, transitions_received_to_box: area(rec), box_entries: de("llegada_area").length };
+}
 /** Reloj del partido (leído del marcador de la retransmisión) para un instante del vídeo; null si no hay marcador. */
 function matchClock(meta, t) {
   const segs = meta?.scoreboard?.clock;

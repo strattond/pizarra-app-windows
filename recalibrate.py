@@ -27,6 +27,20 @@ from analytics.pipeline import PITCH_MODEL  # noqa: E402
 
 LOGGER.setLevel(logging.ERROR)
 ROOT = Path(__file__).parent
+NO_ENCAJA = "Con esos puntos el campo no encaja. Comprueba que cada punto está en el sitio que dice su nombre"
+
+
+def motivo(txt: str):
+    """Termina con un motivo que el entrenador puede arreglar: serve.py lo enseña tal cual."""
+    sys.exit(f"\nMOTIVO: {txt}")
+
+
+def analizar(video: str) -> None:
+    r = subprocess.run([sys.executable, "analyze.py", video, "--reuse", "--no-auto-anchor"], cwd=ROOT, stdout=subprocess.DEVNULL)
+    if r.returncode == 3:                                # CALIBRATION_NEEDED: ningún jugador cae dentro del campo
+        motivo(NO_ENCAJA)
+    r.check_returncode()
+
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
@@ -66,19 +80,22 @@ if __name__ == "__main__":
                 manual[int(anc["frame"])] = pts
         n_eq = sum(sum(1 for c in p_[2:] if c == c) for v in manual.values() for p_ in v)
         if n_eq < 8:
-            sys.exit("Hacen falta más puntos: al menos 4 puntos, o su equivalente con puntos sobre líneas.")
+            motivo("Hacen falta más puntos: al menos 4, o 8 si son sobre líneas")
         print(f"Anclas manuales: {sorted(manual)}")
 
     if a.fixed:
         if not manual:
-            sys.exit("El modo de cámara fija necesita los puntos marcados (--manual) en la ficha del partido.")
+            motivo("La cámara fija necesita puntos marcados en el campo")
         from analytics import fixedcal
         clicks = np.array([p_ for pts in manual.values() for p_ in pts], float)   # cámara fija: todos valen
         bg = fixedcal.background(a.video, n=60, max_frames=n_frames)
         px = fixedcal.line_pixels(bg)
         from analytics.profile import from_meta
         fixedcal.use_pitch(from_meta(meta))            # líneas del campo de este partido (no siempre 105 x 68)
-        cam, info = fixedcal.calibrate(clicks, px, meta["width"], meta["height"])
+        try:
+            cam, info = fixedcal.calibrate(clicks, px, meta["width"], meta["height"])
+        except ValueError as e:                          # pocas parejas de puntos, o ninguna cámara real los ve así
+            print(e); motivo("Hacen falta más puntos: al menos 4, o 8 si son sobre líneas" if "al menos 4" in str(e) else NO_ENCAJA)
         print(f"Cámara fija: f={cam.f:.0f}px k1={cam.k1:+.3f} k2={cam.k2:+.3f} posición={cam.position.round(1)} "
               f"explica {info['explained']:.0%} de las líneas, rms {cam.rms_px:.1f}px")
         meta["fixed_camera"] = cam.to_dict()
@@ -102,7 +119,7 @@ if __name__ == "__main__":
         st = subprocess.run([py, "stitch.py", a.clip, "--video", a.video, "--no-recompute"], cwd=ROOT,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         print("Seguimiento temporal:", st.stdout.strip().splitlines()[-1] if st.returncode == 0 and st.stdout.strip() else f"omitido ({st.returncode})")
-        subprocess.run([py, "analyze.py", a.video, "--reuse", "--no-auto-anchor"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+        analizar(a.video)
         subprocess.run([py, "export_web.py", a.clip, "--video", a.video], cwd=ROOT, check=True)
         sys.exit(0)
     meta.pop("fixed_camera", None)
@@ -179,5 +196,5 @@ if __name__ == "__main__":
     (out / "meta.json").write_text(json.dumps(meta, indent=2, default=float))
 
     py = sys.executable
-    subprocess.run([py, "analyze.py", a.video, "--reuse", "--no-auto-anchor"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+    analizar(a.video)
     subprocess.run([py, "export_web.py", a.clip, "--video", a.video], cwd=ROOT, check=True)
