@@ -23,6 +23,7 @@
 .side { padding: 16px; position: sticky; top: 76px; }
 .side h3 { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 16px 0 8px; font-weight: 600; }
 .side h3:first-child { margin-top: 0; }
+.side .todo-frames { margin-top: 16px; }
 #plan { width: 100%; aspect-ratio: 105 / 68; display: block; border-radius: 8px; cursor: pointer; }
 .sel-name { margin-top: 8px; font-size: 13px; min-height: 20px; }
 .sel-name b { color: var(--accent); }

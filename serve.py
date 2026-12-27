@@ -280,7 +280,7 @@ def report_pdf(mid: str, team: str, port: int, lang: str = "en", breve: bool = F
         raise FileNotFoundError("No hay Chrome, Chromium, Edge ni Brave instalado para generar el PDF")
     out = ROOT / "output" / mid / f"informe_{team}_{lang}{'_breve' if breve else ''}.pdf"   # breve: solo la hoja del primer entrenador
     out.parent.mkdir(parents=True, exist_ok=True)
-    deps = [DATA / f"{mid}.json", DATA / "matches.json", DATA / "cuaderno.json", WEB / "assets" / "coach.js", WEB / "informe.html", WEB / "assets" / "informe.js",
+    deps = [DATA / f"{mid}.json", DATA / "matches.json", DATA / "cuaderno.json", WEB / "assets" / "coach.js", WEB / "assets" / "hechos.js", WEB / "informe.html", WEB / "assets" / "informe.js",
             WEB / "assets" / "tour.js", WEB / "assets" / "common.js", WEB / "assets" / "i18n.js", WEB / "assets" / "i18n-en.js",
             WEB / "assets" / "i18n-en-extra.js", WEB / "assets" / "informe.css"]
     newest = max((d.stat().st_mtime for d in deps if d.exists()), default=0)

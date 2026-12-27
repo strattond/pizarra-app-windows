@@ -24,3 +24,9 @@ test("El texto escrito en el CSS tiene su versión en inglés", () => {
     }
   }
 });
+test("Una frase escrita con cifras enseña la del partido, no la del diccionario", () => {
+  const t = traductor();
+  assert.equal(t("Metros por minuto por jugador a la vista, en tramos de 15 min del vídeo:"), "Metres per minute per visible player, in 15-minute stretches of the video:");
+  assert.equal(t("Cada barra es un tramo de 3,1 min."), "Each bar is a 3,1-minute stretch.");
+  assert.equal(t("Defendiendo en campo propio: 7 rivales contra 1 defensor a menos de 15 m del balón."), "Defending in own half: 7 opponents against 1 defender within 15 m of the ball.");
+});

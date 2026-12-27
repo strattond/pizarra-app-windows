@@ -392,14 +392,16 @@ const MOMENT_TYPES = {
 
 function momentText(m, nameFn0) {
   // sin nombre de plantilla, el puesto que ocupaba en ese momento ("Lateral izquierdo") en vez del identificador
-  const nameFn = (l) => { const n = nameFn0(l); return (!n || n === l) && m.player_roles?.[l] ? m.player_roles[l] : n; };
+  const nameFn = (l) => { const n = nameFn0(l); return (!n || n === l) && m.player_roles?.[l] ? (window.t || String)(m.player_roles[l]) : n; };
   const p = (i) => esc(nameFn(m.players[i] ?? "?"));
   const x = m.extra || {};
   switch (m.type) {
     case "bloque_largo": return `${fmt(m.value)} m entre la línea más retrasada y la más adelantada sin balón (referencia: ${fmt(x.umbral)} m).`;
-    case "linea_desalineada": return `Escalón de ${fmt(m.value)} m en la última línea. ${p(0)} queda descolgado respecto a ${m.players.slice(1).map((l) => esc(nameFn(l))).join(", ") || "sus compañeros"}.`;
+    case "linea_desalineada": return `Escalón de ${fmt(m.value)} m en la última línea. ${p(0)} queda descolgado respecto a ${[...new Set(m.players.slice(1).map((l) => esc(nameFn(l))))].filter((n) => n !== p(0)).join(", ") || "sus compañeros"}.`;
     case "hueco_centrales": return `Hueco de ${fmt(m.value)} m entre los centrales ${p(0)} y ${p(1)} con el balón en campo propio.`;
-    case "inferioridad_balon": return `Defendiendo en campo propio: ${x.atacantes} rivales contra ${x.defensores} defensores a menos de ${fmt(x.radio)} m del balón.`;
+    case "inferioridad_balon": return x.defensores === 1
+      ? `Defendiendo en campo propio: ${x.atacantes} rivales contra 1 defensor a menos de ${fmt(x.radio)} m del balón.`
+      : `Defendiendo en campo propio: ${x.atacantes} rivales contra ${x.defensores} defensores a menos de ${fmt(x.radio)} m del balón.`;
     case "salida_sin_apoyos": {
       const apoyo = x.defensores === 0 ? "ningún compañero" : `${x.defensores < x.atacantes ? "solo " : ""}${x.defensores} compañero${x.defensores === 1 ? "" : "s"}`;
       return `Con el balón en campo propio: ${x.atacantes} rivales presionando y ${apoyo} a menos de ${fmt(x.radio)} m para apoyar.`;
@@ -480,6 +482,9 @@ const teamsNote = (id) => `<b>Las equipaciones se distinguen mal en este vídeo.
 /** Equipaciones casi iguales (blanco contra amarillo claro): las cifras salen, pero con el aviso. analytics/equipos.py lo mide. */
 const kitsAlike = (meta, match) => !!meta?.team_split?.parecidas && !match?.teams_checked;
 const kitsAlikeNote = (id) => `<b>Las dos equipaciones se parecen mucho en este vídeo.</b> Algún jugador puede contar para el otro equipo. <a href="equipos.html?id=${encodeURIComponent(id)}">Revisar los equipos</a>`;
+/** A un equipo le salen más jugadores de los que puede tener en buena parte del vídeo: el reparto está mal aunque nada más lo delate. */
+const teamsCrowded = (d, match) => typeof Hechos !== "undefined" && !match?.teams_checked && Hechos.sobran(d) > Hechos.SOBRAN_MAX;
+const teamsCrowdedNote = (id, d) => `<b>El reparto de los equipos no cuadra en este vídeo.</b> El ${fmt(100 * Hechos.sobran(d))} % del tiempo salen más de ${d.meta.profile?.players || 11} jugadores en un equipo, así que las cifras por equipo pueden estar mal. <a href="equipos.html?id=${encodeURIComponent(id)}">Revisar los equipos</a>`;
 const possessionNote = (share) => `sobre el ${fmt(100 * share)} % del tiempo`;
 
 /** Un reparto de posesión sale al menos del 10 % del tiempo: un «16 – 84» puede venir de 7 segundos en 10 minutos. */
@@ -608,3 +613,20 @@ function comparePlayerFeet(boxes, tracks, matrices, meta) {
   pairs.sort((a,b)=>b.delta-a.delta);
   return {pairs,outside,missing};
 }
+
+// siglas de cada puesto, en el idioma de la interfaz
+const ROLE_ABBR = window.PIZARRA_LANG === "en" ? {
+  "Lateral izquierdo": "LB", "Lateral derecho": "RB", "Central": "CB", "Central izquierdo": "LCB",
+  "Central derecho": "RCB", "Carrilero izquierdo": "LWB", "Carrilero derecho": "RWB", "Pivote izquierdo": "LDM",
+  "Pivote derecho": "RDM", "Mediocentro defensivo": "DM", "Mediocentro": "CM", "Mediocentro izquierdo": "LCM",
+  "Mediocentro derecho": "RCM", "Interior izquierdo": "LCM", "Interior derecho": "RCM", "Medio izquierdo": "LM",
+  "Medio derecho": "RM", "Mediapunta": "AM", "Mediapunta izquierdo": "LAM", "Mediapunta derecho": "RAM",
+  "Extremo izquierdo": "LW", "Extremo derecho": "RW", "Delantero centro": "CF", "Delantero izquierdo": "LF",
+  "Delantero derecho": "RF" } : {
+  "Lateral izquierdo": "LI", "Lateral derecho": "LD", "Central": "DFC", "Central izquierdo": "DFCI",
+  "Central derecho": "DFCD", "Carrilero izquierdo": "CRI", "Carrilero derecho": "CRD", "Pivote izquierdo": "PIVI",
+  "Pivote derecho": "PIVD", "Mediocentro defensivo": "MCD", "Mediocentro": "MC", "Mediocentro izquierdo": "MCI",
+  "Mediocentro derecho": "MCDE", "Interior izquierdo": "INI", "Interior derecho": "IND", "Medio izquierdo": "MI",
+  "Medio derecho": "MD", "Mediapunta": "MP", "Mediapunta izquierdo": "MPI", "Mediapunta derecho": "MPD",
+  "Extremo izquierdo": "EI", "Extremo derecho": "ED", "Delantero centro": "DC", "Delantero izquierdo": "DCI",
+  "Delantero derecho": "DCD" };

@@ -62,6 +62,8 @@ const roleName = (k, role) => R.match.role_names?.[k]?.[role] || R.data.roles?.[
 // etiqueta del círculo del puesto: el dorsal si el nombre empieza por él ("11 Salah"), si no la abreviatura
 const roleLabel = (k, role) => (roleName(k, role).match(/^(\d{1,2})\b/) || [])[1] || ROLE_ABBR[role] || "";
 
+const campoMal = () => R.data.meta.calibration_check?.label === "mala";
+
 // ---------- cabecera ----------
 function renderHead() {
   const m = R.match, A = T("A"), B = T("B"), s = R.stats;
@@ -75,7 +77,13 @@ function renderHead() {
   const c0 = matchClock(R.data.meta, 0), c1 = matchClock(R.data.meta, R.n / R.fps);
   const span = c0 != null && c1 != null ? `min ${mmss(c0)}–${mmss(c1)}` : `${mmss(R.n / R.fps)} analizados`;
   if (teamsDoubtful(R.data.meta, m)) { $("teamsWarn").innerHTML = teamsNote(R.id); $("teamsWarn").hidden = false; }
+  else if (teamsCrowded(R.data, m)) { $("teamsWarn").innerHTML = teamsCrowdedNote(R.id, R.data); $("teamsWarn").hidden = false; }
   else if (kitsAlike(R.data.meta, m)) { $("teamsWarn").innerHTML = kitsAlikeNote(R.id); $("teamsWarn").hidden = false; }
+  // el partido se analizó con una versión que repartía peor los equipos: en papel también se dice
+  $("viejasWarn").hidden = !!R.data.meta.team_split || R.data.tracks.length <= 10;
+  $("campoWarn").hidden = !campoMal();                                       // el mismo aviso que en el análisis: es lo que lee el entrenador
+  $("campoLink").href = `calibrar.html?id=${encodeURIComponent(R.id)}`;
+  $("viejasLink").href = `partido.html?id=${encodeURIComponent(R.id)}`;
   let big = s.poss.A != null ? `${fmt(s.poss.A)}–${fmt(s.poss.B)}` : "—", lbl = `posesión %${s.poss.A != null ? ` ${possessionNote(s.poss.share)}` : ""} · ${span}`;
   if (sl.length) {
     const [l, r] = sl[sl.length - 1].score, [ga, gb] = sb.left_is === "B" ? [r, l] : [l, r];
@@ -108,7 +116,7 @@ function renderKpis() {
   const vacio = (l, t = me) => (/^(Metros por minuto|Alta int|Sprints)/.test(l) ? paceWhyNote(t.paceWhy) : null);
   $("kpis").innerHTML = items.map(([l, a, b, d, u]) => `<div class="kpi"><div class="l">${l}</div>
     <div class="v">${fmt(a, d)}${a != null && u ? ` <small>${u}</small>` : ""}</div>${a == null && vacio(l) ? `<div class="vs">${vacio(l)}</div>` : ""}
-    <div class="vs">Rival: ${fmt(b, d)}${b != null && u ? ` ${u}` : ""}${a != null && nota(l) ? ` · ${nota(l)}` : ""}${b == null && a != null && vacio(l, op) ? ` (${(window.t || String)(vacio(l, op))})` : ""}</div></div>`).join("");
+    <div class="vs">Rival: ${fmt(b, d)}${b != null && u ? ` ${u}` : ""}${a != null && nota(l) ? ` · ${nota(l)}` : ""}${b == null && a != null && vacio(l, op) ? ` · ${(window.t || String)(vacio(l, op))}` : ""}</div></div>`).join("");
 }
 
 /** Mapa de dominio del partido y, si es largo, de 15 en 15 minutos. */
@@ -200,15 +208,14 @@ function renderPossChart() {
     ctx.textAlign = s === 0 ? "left" : s + stepS > secs ? "right" : "center";
     ctx.fillText(mmss(s), padL + (s / secs) * (w - padL * 2), h - 1);
   }
-  $("possCaption").innerHTML = `Arriba, <b style="color:${T("A").ink}">${esc(T("A").name)}</b>; abajo, <b style="color:${T("B").ink}">${esc(T("B").name)}</b>. Cada barra es un tramo de ${fmt(size / R.fps)} s.`;
+  $("possCaption").innerHTML = `Arriba, <b style="color:${T("A").ink}">${esc(T("A").name)}</b>; abajo, <b style="color:${T("B").ink}">${esc(T("B").name)}</b>. `
+    + (size / R.fps < 90 ? `Cada barra es un tramo de ${fmt(size / R.fps)} s.` : `Cada barra es un tramo de ${fmt(size / R.fps / 60, 1)} min.`);
 }
 
 // Metros por minuto de cada equipo por tramos (15 min en un partido; 5 min en un clip): la caída física en directo
-function renderPhysChart() {
+function ritmoTramos() {
   const secs = R.n / R.fps, blockS = secs >= 2700 ? 900 : 300, nb = Math.ceil(secs / blockS);
-  const cv = $("physChart"), cap = $("physCaption");
-  const show = (on) => { cv.hidden = !on; cap.hidden = !on; $("physTitle").hidden = !on; };
-  if (nb < 2) { show(false); return; }
+  if (R.ritmo) return R.ritmo;
   const blk = Math.round(blockS * R.fps);
   const acc = { A: Array.from({ length: nb }, () => [0, 0]), B: Array.from({ length: nb }, () => [0, 0]) };
   for (const t of R.data.tracks) {
@@ -222,8 +229,15 @@ function renderPhysChart() {
   // mismo criterio que las cifras clave: un equipo sin metros por minuto creíbles no tiene línea
   const fuera = ["A", "B"].filter((k) => R.stats[k].paceWhy);
   const val = (k, b) => { if (fuera.includes(k)) return null; const [dm, fr] = acc[k][b]; const v = fr > R.fps * 60 ? (dm / (fr / R.fps)) * 60 : null; return v != null && v <= TEAM_MPM_MAX ? v : null; };
+  return (R.ritmo = { secs, blockS, nb, fuera, val });
+}
+function renderPhysChart() {
+  const { secs, blockS, nb, fuera, val } = ritmoTramos();
+  const cv = $("physChart"), cap = $("physCaption");
+  const show = (on) => { cv.hidden = !on; cap.hidden = !on; $("physTitle").hidden = !on; };
+  if (nb < 2) { show(false); return; }
   const porque = fuera.map((k) => `${esc(T(k).name)}: ${(window.t || String)(paceWhyNote(R.stats[k].paceWhy))}`).join(" · ");
-  const all = ["A", "B"].flatMap((k) => acc[k].map((_, b) => val(k, b))).filter((v) => v != null);
+  const all = ["A", "B"].flatMap((k) => Array.from({ length: nb }, (_, b) => val(k, b))).filter((v) => v != null);
   if (all.length < 2) {
     show(true); cv.hidden = true;
     cap.innerHTML = `${(window.t || String)("Sin gráfica de intensidad.")}${porque ? " " + porque : ""}`;
@@ -331,7 +345,8 @@ function renderNetwork() {
   const P = drawPitch(ctx, 0, 0, w, h, { theme: "light" });
   if (renderRoleNetwork(ctx, w, h, P, k, color)) return;
   const minSecs = Math.max(3, 0.08 * R.n / R.fps);
-  const ps = R.stats.players.filter((p) => p.t.team === k && p.t.role !== "referee" && p.avg && p.secs >= minSecs);
+  const ps = R.stats.players.filter((p) => p.t.team === k && p.t.role !== "referee" && p.avg && p.secs >= minSecs)
+    .sort((a, b) => b.secs - a.secs).slice(0, R.data.meta.profile?.players || 11);
   const idx = new Set(ps.map((p) => p.i));
   const links = new Map();
   for (const e of R.data.events) {
@@ -465,6 +480,7 @@ function renderTable() {
 
 function renderEvents() {
   const d = R.data;
+  $("eventsBox").classList.toggle("no-print", d.events.length > 60);        // un partido entero son varias hojas de etiquetas
   $("events").innerHTML = d.events.length ? d.events.map((e) => {
     const s = d.tracks[e.src], t = d.tracks[e.dst];
     return `<div class="ev"><span class="t">${clockOr(R.data.meta, e.t)}</span><span class="k ${e.type}">${e.type === "pass" ? "pase" : "pérdida"}</span>
@@ -476,7 +492,9 @@ function renderMethod() {
   const m = R.data.meta;
   const g0 = m.calibration_gate?.valid_share, slip = m.calibration_slip?.slipping_share;
   const gate = g0 == null ? null : g0 * (m.camera_position?.kept_share ?? 1);   // líneas y posición de cámara
-  $("quality").textContent = `líneas del campo reconocidas en el ${fmt(100 * m.homography_coverage)} % de los fotogramas; balón localizado en el ${fmt(100 * m.ball_detection_coverage)} % (el resto, interpolado)${m.camera_cuts.length ? `; ${m.camera_cuts.length} cambios de plano` : ""}. Las cifras marcadas «beta» están en pruebas: aún no se han comparado con GPS y su error no está medido.`
+  $("quality").textContent = `líneas del campo reconocidas en el ${fmt(100 * m.homography_coverage)} % de los fotogramas; balón visto en el ${fmt(m.ball_measured_pct ?? 100 * m.ball_detection_coverage)} %.`
+    + (m.camera_cuts.length ? ` Cambios de plano: ${m.camera_cuts.length}.` : "")
+    + ` Las cifras marcadas «beta» están en pruebas: aún no se han comparado con GPS y su error no está medido.`
     + (gate != null ? ` La calibración pasa el control automático en el ${fmt(100 * gate)} % de los fotogramas revisados (en el resto no se cuentan datos)${m.camera_position?.fixed ? "; con cámara fija, una calibración que la sitúa en otro sitio se descarta" : ""}.` : "")
     + (slip != null ? ` Las velocidades y distancias solo cuentan donde la calibración sigue bien el movimiento de la cámara: el ${fmt(100 * (1 - slip))} % del tiempo con datos.` : "");
   $("foot").textContent = `Generado con Pizarra el ${new Date().toLocaleDateString(window.PIZARRA_LANG === "en" ? "en-GB" : "es-ES", { day: "numeric", month: "long", year: "numeric" })} · vídeo de ${mmss(m.seconds)} a ${m.width}×${m.height}${R.match.credit ? ` · ${R.match.credit}` : ""}.`;
@@ -492,7 +510,7 @@ function renderMoments() {
   $("momSummary").innerHTML = entries.length ? entries.map(([t, c]) =>
     `<div class="mom-sum ${MOMENT_TYPES[t].kind === "acierto" ? "ok" : ""}"><div class="n">${c}</div><div class="l">${MOMENT_TYPES[t].title}</div></div>`).join("")
     : `<p class="caption">No se detectaron momentos para este equipo en los tramos en que se le ve casi entero.</p>`;
-  const top = ms.slice().sort((a, b) => (b.kind === "fallo") - (a.kind === "fallo") || b.score - a.score).slice(0, 10).sort((a, b) => a.start - b.start);
+  const top = Hechos.variados(ms, 10, 3, (m) => fb[m.id] === "ok");
   $("momReport").innerHTML = top.map((m) => `<div class="mom-row"><span class="t">${clockOr(R.data.meta, m.t)}</span>
     <span class="ty ${m.kind}">${MOMENT_TYPES[m.type].title}</span>
     <span class="tx">${momentText(m, nameOfLabel)}${fb[m.id] === "ok" ? '<span class="chk" title="Validado por el entrenador">Validado</span>' : ""}</span></div>`).join("");
@@ -502,13 +520,6 @@ const nameOfLabel = (l) => {
   return R.match?.players?.[l] || nombreGlobal(t) || l;
 };
 
-const ROLE_ABBR = { "Lateral izquierdo": "LI", "Lateral derecho": "LD", "Central": "DFC", "Central izquierdo": "DFCI",
-  "Central derecho": "DFCD", "Carrilero izquierdo": "CRI", "Carrilero derecho": "CRD", "Pivote izquierdo": "PIVI",
-  "Pivote derecho": "PIVD", "Mediocentro defensivo": "MCD", "Mediocentro": "MC", "Mediocentro izquierdo": "MCI",
-  "Mediocentro derecho": "MCDE", "Interior izquierdo": "INI", "Interior derecho": "IND", "Medio izquierdo": "MI",
-  "Medio derecho": "MD", "Mediapunta": "MP", "Mediapunta izquierdo": "MPI", "Mediapunta derecho": "MPD",
-  "Extremo izquierdo": "EI", "Extremo derecho": "ED", "Delantero centro": "DC", "Delantero izquierdo": "DCI",
-  "Delantero derecho": "DCD" };
 
 function renderRoles() {
   const r = R.data.roles?.[R.team];
@@ -546,7 +557,7 @@ function renderTeamPart() {
   renderMoments(); renderEjecutivo();
   $("netTeam").textContent = T(k).name; $("tableTeam").textContent = T(k).name;
   document.querySelectorAll("#teamSeg .seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.team === k));
-  renderKpis(); renderNetwork(); renderHighlights(); renderRoles(); renderTable();
+  renderDecisiones(); renderKpis(); renderNetwork(); renderHighlights(); renderRoles(); renderTable();
 }
 
 // ---------- para el primer entrenador: lo que escribe el analista, jugadas clave y plan del Cuaderno ----------
@@ -583,15 +594,43 @@ function renderEjecutivo() {
   R.ejKey = key;
   const fb = R.match.feedback || {};
   const ms = (R.data.moments || []).filter((m) => m.team === R.team && fb[m.id] !== "ko");
-  const top = ms.slice().sort((x, y) => (fb[y.id] === "ok") - (fb[x.id] === "ok") || (y.kind === "fallo") - (x.kind === "fallo") || y.score - x.score)
-    .slice(0, 5).sort((x, y) => x.t - y.t);
-  $("ejJugadas").innerHTML = top.length ? top.map((m) => `<div class="ej-row"><a class="t" href="partido.html?id=${encodeURIComponent(R.id)}&t=${Math.max(0, Math.floor(m.t - 3))}">${clockOr(R.data.meta, m.t)}</a>
-    <span><b>${MOMENT_TYPES[m.type].title}</b> · <span>${momentText(m, nameOfLabel)}</span>${fb[m.id] === "ok" ? ' <span class="chk">Validado</span>' : ""}</span></div>`).join("")
+  const enlace = (t) => `partido.html?id=${encodeURIComponent(R.id)}&t=${Math.max(0, Math.floor(t - 3))}`;
+  // goles y tiros a puerta de los dos equipos, y los momentos de este sin repetir siempre el mismo aviso
+  const tiros = (R.data.shots || []).filter((x) => x.outcome === "gol" || (!x.approx && x.outcome !== "fuera"))
+    .sort((x, y) => (y.outcome === "gol") - (x.outcome === "gol")).slice(0, Math.max(5, (R.data.shots || []).filter((x) => x.outcome === "gol").length));
+  // con muchos goles, una fila por equipo con todos sus enlaces: si no, ocupan ellos solos la hoja
+  const goles = tiros.filter((x) => x.outcome === "gol"), juntos = goles.length > 3, vistos = new Set();
+  const filas = [...tiros.filter((x) => !juntos || x.outcome !== "gol").map((x) => ({ t: x.t, h: `<b>${x.outcome === "gol" ? "Gol" : "Tiro a puerta"}</b> · <span>${esc(T(x.team).name)}</span>` })),
+    ...(juntos ? ["A", "B"] : []).map((k) => goles.filter((x) => x.team === k).sort((x, y) => x.t - y.t)).filter((l) => l.length).map((l) => ({ t: l[0].t,
+      h: `<b>${l.length > 1 ? "Goles" : "Gol"}</b> · <span>${esc(T(l[0].team).name)}</span>${l.slice(1).map((x) => ` <a href="${enlace(x.t)}">${clockOr(R.data.meta, x.t)}</a>`).join("")}` })),
+    ...Hechos.variados(ms, 5, 2, (m) => fb[m.id] === "ok").map((m) => ({ t: m.t, repe: vistos.has(m.type) || !vistos.add(m.type),
+      h: `<b>${MOMENT_TYPES[m.type].title}</b> · <span>${momentText(m, nameOfLabel)}</span>${fb[m.id] === "ok" ? ' <span class="chk">Validado</span>' : ""}` }))].sort((x, y) => x.t - y.t);
+  $("ejJugadas").innerHTML = filas.length ? filas.map((x) => `<div class="ej-row${x.repe ? " repe" : ""}"><a class="t" href="${enlace(x.t)}">${clockOr(R.data.meta, x.t)}</a><span>${x.h}</span></div>`).join("")
     : `<p class="caption">Sin momentos detectados para este equipo. Marca las jugadas en el análisis.</p>`;
+  renderHechos(ms, enlace);
   const plan = b.plans?.team || {};
   const lineas = [["Qué entrenar", plan.task], ["Cómo comprobarlo", plan.target]].filter(([, v]) => v?.trim());
   $("ejPlan").hidden = !lineas.length;
   $("ejPlanTxt").innerHTML = lineas.map(([l, v]) => `<b>${l}:</b> ${esc(v.trim())}`).join("<br>");
+}
+
+/** Lo que dicen los datos: cifras del equipo en frases, para que el analista decida qué lleva al entrenador. */
+function renderHechos(ms, enlace) {
+  const mal = campoMal(), duda = mal || teamsDoubtful(R.data.meta, R.match) || teamsCrowded(R.data, R.match), k = R.team;
+  const { blockS, nb, secs, val } = ritmoTramos();
+  const ritmo = Array.from({ length: nb }, (_, b) => ({ v: val(k, b), min0: Math.round((b * blockS) / 60), min1: Math.round(Math.min(secs, (b + 1) * blockS) / 60) }));
+  const hs = duda ? [] : Hechos.lista({ k, estilo: styleShown(R.stats.poss.share, duda), team_style: R.data.team_style, phases: R.data.phases,
+    tiros: R.stats.poss.share >= POSS_MIN ? (R.data.shots || []).filter((x) => !x.approx) : [], moments: ms, ritmo, titulo: (t) => (window.t || String)(MOMENT_TYPES[t].title) });
+  $("ejHechos").innerHTML = hs.map((h, i) => `<li><span class="h-txt">${esc(h.txt)}</span>${h.ts.length ? ` <span class="h-ver">${h.ts.map((t) => `<a href="${enlace(t)}">${clockOr(R.data.meta, t)}</a>`).join(" ")}</span>` : ""}
+      <button class="btn sm no-print" data-h="${i}">Llevar a conclusiones</button></li>`).join("");
+  $("ejHechosNota").textContent = mal ? "No se resumen los datos: el campo no está bien situado en este vídeo." : duda ? "No se resumen los datos: el reparto de los equipos no es fiable en este vídeo."
+    : hs.length ? `Cifras medidas por Pizarra, sin interpretar. La posesión se conoce el ${fmt(100 * R.stats.poss.share)} % del tiempo.` : "No hay datos suficientes para resumir a este equipo.";
+  $("ejHechos").onclick = (e) => {
+    const b = e.target.closest("[data-h]"); if (!b) return;
+    const ta = [...document.querySelectorAll('.ej-col[data-g="conclusiones"] textarea')].find((x) => !x.value.trim());
+    if (!ta) { toast("Las conclusiones ya están llenas. Borra una para añadir otra."); return; }
+    ta.value = b.parentElement.querySelector(".h-txt").textContent; ta.oninput(); ta.focus(); b.disabled = true;
+  };
 }
 
 // decisiones con el balón (motor de opciones de pase): resumen del equipo y los pases en los que había una opción
@@ -612,7 +651,7 @@ function renderDecisiones() {
 }
 
 function renderAll() {
-  renderHead(); renderDecisiones(); renderCompare(); renderPossChart(); renderPhysChart(); renderShapeChart(); renderEvents(); renderMethod(); renderTeamPart();
+  renderHead(); renderCompare(); renderPossChart(); renderPhysChart(); renderShapeChart(); renderEvents(); renderMethod(); renderTeamPart();
 }
 
 (async function init() {
@@ -620,6 +659,7 @@ function renderAll() {
   try { R.match = await api(`/api/matches/${encodeURIComponent(R.id)}`); }
   catch (e) { noAbre(e); return; }
   const A = T("A"), B = T("B");
+  document.body.classList.add("cargando");
   renderTopbar("report", [{ text: "Partidos", href: "index.html" }, { text: `${A.name} – ${B.name}` }]);
   matchNav(R.id, "informe");
   document.title = `Report · ${A.name} – ${B.name}`;
@@ -680,7 +720,6 @@ function renderAll() {
   R.fps = R.data.meta.fps; R.n = R.data.meta.frames;
   setPitchProfile(R.data.meta.profile);
   R.stats = computeStats();
-  R.opciones = await fetch(`/api/matches/${encodeURIComponent(R.id)}/opciones`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   // fiabilidad: cifras por jugador y pases en pruebas; las de equipo, solo si el campo se ve en poco vídeo
   for (const h of document.querySelectorAll("main h2, main h3")) {
     const t = h.textContent.trim();
@@ -689,6 +728,9 @@ function renderAll() {
     if (kind && !h.querySelector(".beta-tag")) h.insertAdjacentHTML("beforeend", betaTag(kind, R.data.meta));
   }
   renderAll();
+  document.body.classList.remove("cargando"); $("cargando").remove();
+  // la primera vez tarda (se calcula en el momento): el resto del informe no espera
+  fetch(`/api/matches/${encodeURIComponent(R.id)}/opciones`).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((o) => { R.opciones = o; renderDecisiones(); });
   let t; new ResizeObserver(() => { clearTimeout(t); t = setTimeout(renderAll, 100); }).observe(document.body);
   window.addEventListener("beforeprint", renderAll);
 })().catch((e) => { if (R.data) throw e; noAbre(e); });      // con los datos ya puestos, un fallo suelto no borra la página

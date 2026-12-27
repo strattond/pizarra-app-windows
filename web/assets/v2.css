@@ -100,3 +100,10 @@ body { background: transparent; }
 .card2 > .pie { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: baseline; }
 /* En directo: sin icono de imagen rota antes del primer fotograma */
 .frame img:not([src]) { visibility: hidden; }
+/* Con el dedo: ningún botón por debajo de 36 px */
+@media (pointer: coarse), (max-width: 500px) {
+  button:not(.tab), .btn, .btn.sm, .icon-btn, select { min-height: 36px; }
+  .icon-btn, #tourHelp, .fb button { min-width: 36px; }
+}
+.nav-links { scrollbar-width: none; }
+.nav-links::-webkit-scrollbar { display: none; }

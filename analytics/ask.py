@@ -72,6 +72,10 @@ def validate(f: dict) -> dict | None:
                 explicacion=str(f.get("explicacion") or "")[:200])
 
 
+NO_ENTIENDO = ("No he entendido la pregunta. Prueba con pases, pérdidas, transiciones, llegadas al área, presión o línea "
+               "defensiva.")
+
+
 def keyword_filter(q: str, our: str) -> dict:
     """Traductor de respaldo por palabras clave (sin IA)."""
     p = _plain(q)
@@ -108,7 +112,7 @@ def keyword_filter(q: str, our: str) -> dict:
         f["hasta_min"] = 48
     if m2:
         f["desde_min"] = 46
-    f["explicacion"] = "Interpretado por palabras clave"
+    f["explicacion"] = "Interpretado por palabras clave" if f["tipos"] or re.search(r"\bjugada|\bfases?\b|\btodo", p) else NO_ENTIENDO
     return validate(f) or dict(fuente="fases", tipos=list(FUENTES["fases"]), equipo=None, resultados=None,
                                desde_min=None, hasta_min=None, orden="tiempo", limite=None, metrica="lista",
                                explicacion="No he entendido la pregunta: muestro todas las fases")
@@ -193,6 +197,8 @@ def translate(q: str, teams: dict, our: str = "A", llm=None) -> dict:
             f = None
     if f is None:
         f = keyword_filter(q, our)
+        if "tipos" not in rules and f["explicacion"] == NO_ENTIENDO:     # mejor decirlo que enseñar una lista cualquiera
+            return dict(filtro=dict(f, limite=None), traductor=None, entendido=False)
     if "tipos" in rules:
         f["fuente"], f["tipos"] = rules["fuente"], rules["tipos"]
     rival = "B" if our == "A" else "A"

@@ -74,14 +74,19 @@ const id = qs("id");
     const draw = () => {
       const r = saved[t.label] || auto(t);
       el.className = `card2 r-${r}${saved[t.label] && saved[t.label] !== auto(t) ? " changed" : ""}`;
-      el.querySelector("span.pie").innerHTML = `<span>${esc(nameOf ? nameOf(t) : t.label)}</span><b>${esc(NAME[r])}</b>`;
+      el.querySelector("span.pie").innerHTML = `<span>${esc(match.players?.[t.label] || nameOf(t))}</span><b>${esc(NAME[r])}</b>`;
     };
     el.innerHTML = `<canvas width="110" height="200" aria-hidden="true"></canvas><span class="pie"></span>`;
     grid.appendChild(el); draw();
     el.onclick = () => { const r = saved[t.label] || auto(t); saved[t.label] = ORDER[(ORDER.indexOf(r) + 1) % ORDER.length]; refs[t.label] = [f, ...b.slice(1, 5).map((x) => Math.round(x))]; draw(); save(); };
     await new Promise((r) => { v.addEventListener("seeked", r, { once: true }); v.currentTime = (f + 0.5) / fps; });
     const x1 = b[1] * sx, y1 = b[2] * sy, w = (b[3] - b[1]) * sx, h = (b[4] - b[2]) * sy, pad = 0.15 * w;
-    el.querySelector("canvas").getContext("2d").drawImage(v, x1 - pad, y1 - pad, w + 2 * pad, h + 2 * pad, 0, 0, 110, 200);
+    const g = el.querySelector("canvas").getContext("2d", { willReadFrequently: true });
+    for (let k = 0; k < 10; k++) {                         // recién abierto el vídeo, «seeked» llega antes que la imagen: saldría negra
+      g.drawImage(v, x1 - pad, y1 - pad, w + 2 * pad, h + 2 * pad, 0, 0, 110, 200);
+      if (g.getImageData(0, 0, 110, 200).data.some((x, q) => q % 4 !== 3 && x > 8)) break;
+      await new Promise((ok) => setTimeout(ok, 80));
+    }
     col.push({ el, label: t.label, team: auto(t), c: pecho(el.querySelector("canvas")) });
   }
   // propuestas del clasificador del partido (tools/pista_equipos.sh) si existen; si no, la pista por color
