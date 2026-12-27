@@ -1257,8 +1257,14 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(dict(meta=dict({k: meta.get(k) for k in ("fps", "frames", "width", "height", "profile")},
                                              landmarks=landmarks(from_meta(meta)))))
         if parts == ["api", "version"]:
+            from analytics import actualizar
+            actualizar.VISTA[:] = [True]
             rd = lambda f: (ROOT / f).read_text().strip() if (ROOT / f).exists() else None  # noqa: E731
             return self._json(dict(version=rd("VERSION"), build=rd(".version"), avisos=biblioteca.AVISOS))
+        if parts == ["api", "update"]:
+            from analytics import actualizar
+            q = u.query.split("&")
+            return self._json(dict(actualizar.estado("check" in q, "now" in q), ocupada=ocupada()))
         if parts == ["api", "models"]:
             from analytics import models_dl
             return self._json(dict(models_status(), download=dict(models_dl.JOB)))
@@ -1531,6 +1537,20 @@ class Handler(SimpleHTTPRequestHandler):
                        framing_ok=bool(m.get("framing_ok") or m.get("too_close")))
             jobs.put(("analyze", mid))
             return self._json(m, 202)
+        if parts[:2] == ["api", "update"] and len(parts) == 3 and parts[2] in ("descargar", "instalar", "visto"):
+            from analytics import actualizar
+            if parts[2] == "instalar":
+                if que := ocupada():
+                    return self._err(409, que)
+                try:
+                    actualizar.instalar(self.server.server_address[1])
+                except actualizar.Aviso as e:
+                    return self._err(409, str(e))
+                self._json(dict(ok=True))
+                threading.Timer(1, self.server.shutdown).start()   # con la respuesta ya enviada, se cierra
+                return None
+            getattr(actualizar, parts[2])()
+            return self._json(dict(ok=True))
         if parts[:3] == ["api", "models", "download"] and len(parts) == 4:
             # descarga de modelos con un clic desde las Releases de GitHub (analytics/models_dl.py)
             from analytics import models_dl
@@ -1895,6 +1915,18 @@ def copia_diaria() -> None:
         except Exception as e:  # noqa: BLE001
             print(f"copia de seguridad: {e}", flush=True)
         time.sleep(6 * 3600)
+
+
+def ocupada() -> str | None:
+    """Lo que se perdería o quedaría a medias si Pizarra se cerrase ahora, dicho para quien la usa."""
+    from analytics import models_dl
+    if RUN["mid"] or not jobs.empty() or any(m.get("status") in ("queued", "processing") for m in load()):
+        return "Hay un partido analizándose. Actualiza cuando termine."
+    if MOV_JOB["running"] or any(j.get("state") == "generando" for j in RESUMEN_JOBS.values()):
+        return "Se está preparando un vídeo. Actualiza cuando termine."
+    if models_dl.JOB["running"]:
+        return "Se están descargando los modelos. Actualiza cuando termine."
+    return None
 
 
 class Servidor(ThreadingHTTPServer):

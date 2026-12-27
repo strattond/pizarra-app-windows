@@ -39,8 +39,8 @@
 .match-actions { display: flex; gap: 8px; margin-top: auto; padding-top: 4px; }
 .match-actions .btn { flex: 1; }
 .progress { display: grid; gap: 6px; }
-.progress .bar, .upload-progress .bar { height: 6px; background: var(--card-3); border-radius: 3px; overflow: hidden; }
-.progress .bar i, .upload-progress .bar i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .4s; }
+.progress .bar, .upload-progress .bar, .act .bar { height: 6px; background: var(--card-3); border-radius: 3px; overflow: hidden; }
+.progress .bar i, .upload-progress .bar i, .act .bar i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .4s; }
 .err-text { color: var(--danger); font-size: 12px; }
 .more { position: relative; }
 .menu { position: absolute; right: 0; bottom: 40px; background: var(--card-2); border: 1px solid var(--line-2); border-radius: 10px; padding: 4px; min-width: 160px; z-index: 5; box-shadow: var(--shadow); }
@@ -122,3 +122,18 @@
 .importar .permiso { display: none; }
 .antiguos { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; margin-bottom: 24px; padding: 12px 16px; border: 1px solid var(--line-2); border-radius: var(--radius); font-size: 13px; }
 .antiguos[hidden] { display: none; } .antiguos .acc { display: flex; gap: 8px; } .antiguos .danger { color: var(--danger); }
+
+/* actualizar la app */
+.act-aviso { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; padding: 12px 16px; margin: 0 0 20px; }
+.act-botones { display: flex; gap: 8px; }
+.act p { margin: 0; }
+.act-notas { max-height: 260px; overflow: auto; font-size: 14px; line-height: 1.5; padding: 2px 14px; border: 1px solid var(--line); border-radius: 12px; }
+.act-notas h3 { font-size: 14px; margin: 12px 0 6px; }
+.act-notas p { margin: 10px 0; }
+.act-notas ul { margin: 8px 0; padding-left: 18px; display: grid; gap: 6px; }
+.act-estado { display: grid; gap: 8px; }
+.act-mal { color: var(--danger); }
+.act-auto { display: flex; gap: 8px; align-items: center; }
+.act .act-va i { width: 40%; animation: act-va 1.2s ease-in-out infinite alternate; }
+@keyframes act-va { to { margin-left: 60%; } }
+@media (prefers-reduced-motion: reduce) { .act .act-va i { animation: none; width: 100%; } }

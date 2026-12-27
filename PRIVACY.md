@@ -8,6 +8,8 @@ app does:
 - **Internet connections:** to download the models the first time (the project's GitHub Releases) and the
   shirt-number reader if you ask for it, and for anything you choose to send with a button (below). The app sends
   nothing on its own.
+  When the library opens, it checks GitHub for a new version (at most every 12 hours): it only reads the public list of
+  versions, and you can turn it off in "Update Pizarra".
 - **What you choose to send** (always by clicking a button yourself):
   - **"Send anonymous report"**, **"test models with my marked points"** and **"Compare with GPS"**: numbers only
     (analysis quality, measured errors, computer type, number of corrections). No video, images, names, places or match date.

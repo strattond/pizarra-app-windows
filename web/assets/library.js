@@ -514,11 +514,6 @@ modelsBanner();
   };
 })();
 
-// versión de Pizarra y enlace a las novedades (CHANGELOG.md)
-fetch("/api/version").then((r) => r.json()).then((v) => {
-  const foot = document.querySelector(".library-footer");
-  if (v.avisos?.length) toast(v.avisos.join(" "), 12000);
-  if (!foot || !v.version || foot.querySelector(".app-version")) return;
-  foot.insertAdjacentHTML("beforeend", ` · Pizarra is under continuous development. · <span class="app-version">Pizarra ${esc(v.version)}</span> · <a href="https://github.com/aulafy/pizarra-app-windows/releases" target="_blank" rel="noopener">Novedades</a>`);
-}).catch(() => {});
-
+// avisos del servidor al abrir (la versión y sus novedades, en actualizar.js)
+api("/api/version").then((v) => { if (v.avisos?.length) toast(v.avisos.join(" "), 12000); }).catch(() => {});
+document.querySelector(".library-footer")?.insertAdjacentHTML("beforeend", " · Pizarra is under continuous development.");
