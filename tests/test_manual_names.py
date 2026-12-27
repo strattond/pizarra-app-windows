@@ -33,3 +33,19 @@ def test_parejas_y_momentos_siguen_a_lo_suyo():
           dict(id="equipo_partido-A-400", type="equipo_partido", team="A", start=400)]
     v = remap_momentos({"equipo_partido-A-100": "ok", "equipo_partido-A-300": "ko", "equipo_partido-B-400": "ok"}, ms, 25)
     assert v == {"equipo_partido-A-110": "ok", "equipo_partido-A-300": "ko", "equipo_partido-B-400": "ok"}
+
+
+def test_un_nombre_sin_recuadro_lo_saca_del_analisis_anterior():
+    """Puesto desde el informe, o con el jugador fuera de pantalla: al recalibrar se quedaba en la etiqueta, ya de otro."""
+    from analytics.manual_names import completa_refs
+    antes = [{"label": "A37"}, {"label": "B02"}]
+    b0 = [[] for _ in range(100)]
+    for f in range(10, 30):
+        b0[f] = [[0, 100 + f, 100, 140 + f, 200]] + ([[1, 105 + f, 100, 145 + f, 200]] if f > 15 else [])   # desde el 16, tapado
+    refs = completa_refs({"A37": "9 Javi", "A99": "Nadie"}, {}, b0, antes)
+    assert list(refs) == ["A37"] and 10 <= refs["A37"][0] <= 15
+    ahora = [{"label": "A37"}, {"label": "A12"}]                       # A37 ya es otro; Javi es A12
+    b1 = [[[0, 900, 100, 940, 200]] + [[1, *b[1:]] for b in bs if b[0] == 0] for bs in b0]
+    out, _, lost, _ = remap({"A37": "9 Javi"}, refs, b1, ahora)
+    assert out == {"A12": "9 Javi"} and not lost
+    assert completa_refs({"A37": "x"}, {"A37": [1, 2, 3, 4, 5]}, b0, antes) == {"A37": [1, 2, 3, 4, 5]}   # el del usuario manda

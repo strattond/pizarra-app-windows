@@ -34,10 +34,18 @@ def ejecutar(ruta: str) -> None:
     print(f"{n} pruebas" if n else "comprobado al cargar")
 
 
+def sin_llamar(codigo: str) -> list[str]:
+    """Funciones test_* de un archivo con programa propio que ese programa no llama: parecerían pasar sin probarse."""
+    return [n for n in re.findall(r"^def (test_\w+)", codigo, re.M)
+            if len(re.findall(rf"\b{n}\b", codigo)) < 2 and "startswith(\"test_" not in codigo and "startswith('test_" not in codigo]
+
+
 def lanzar(t: Path) -> tuple[Path, int, str]:
     propio = "__main__" in t.read_text()
     cmd = [sys.executable, "-W", "ignore", str(t)] if propio else [sys.executable, "-W", "ignore", __file__, "--uno", str(t)]
     r = subprocess.run(cmd, cwd=RAIZ, env=dict(os.environ, PYTHONPATH=f"{RAIZ}{os.pathsep}{AQUI}"), capture_output=True, text=True)
+    if propio and (olvidadas := sin_llamar(t.read_text())):
+        return t, 1, f"tiene programa propio y no ejecuta: {', '.join(olvidadas)}"
     return t, r.returncode, (r.stdout + r.stderr).strip()
 
 

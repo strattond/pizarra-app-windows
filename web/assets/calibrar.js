@@ -446,6 +446,10 @@ async function poll() {
   $("status").innerHTML = cal.method === "fixed"
     ? `Cámara fija calibrada: las líneas del modelo explican el ${fmt(100 * (cal.explained ?? 0))} % de las líneas blancas detectadas (${cal.clicks} clics + ${cal.line_points} puntos de línea). <a href="partido.html?id=${encodeURIComponent(C.id)}">Abrir análisis</a>`
     : `Calibración aplicada: ${fmt(100 * (cal.coverage ?? 0))} % del vídeo calibrado. Revisa otros fotogramas: la línea discontinua muestra el resultado. <a href="partido.html?id=${encodeURIComponent(C.id)}">Abrir análisis</a>`;
+  const peor = (C.data.meta?.calibration_check?.worst || []).join(",");
+  if (campoAMedias(C.data.meta) && peor) {                 // «100 % calibrado» no quiere decir que encaje en todas partes
+    $("status").innerHTML += `<p>Encaja donde marcaste, pero no en todo el vídeo. <a href="calibrar.html?id=${encodeURIComponent(C.id)}&frames=${peor}">Marca puntos en los fotogramas que peor encajan</a> y vuelve a aplicar.</p>`;
+  }
   recuerdaAplicados();
   drawPlano();
   render();

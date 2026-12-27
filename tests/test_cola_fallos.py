@@ -40,6 +40,24 @@ def probar(kind: str, mid: str, error: Exception, cancelar: bool) -> dict:
         shutil.rmtree(d, ignore_errors=True)
 
 
+def test_el_motivo_de_la_calibracion_llega_al_entrenador():
+    """«MOTIVO: …» de recalibrate.py se enseña tal cual; un fallo de Pizarra, con la ruta del registro."""
+    import subprocess
+    d, previo = Path(tempfile.mkdtemp()), (S._popen, S.video_of, S.PY)
+    try:
+        preparar(d); S.video_of = lambda _: d / "v.mp4"
+        for txt, espera in (("cámara: 40%\\n\\nMOTIVO: Con esos puntos el campo no encaja", "Con esos puntos el campo no encaja"),
+                            ("Traceback: se rompió", f"Calibration failed. See output/{VIEJO}.calib.log")):
+            S._popen = lambda cmd, t=txt, **k: subprocess.Popen([sys.executable, "-c", f"import sys; print('{t}'); sys.exit(1)"], **k)
+            try:
+                S.run_recalibration(VIEJO); dicho = None
+            except RuntimeError as e:
+                dicho = str(e)
+            assert dicho == espera, dicho
+    finally:
+        S._popen, S.video_of, S.PY = previo; shutil.rmtree(d, ignore_errors=True)
+
+
 def test_ningun_trabajo_deja_el_partido_colgado():
     S.avisar = lambda mid: None
     threading.Thread(target=S.worker, daemon=True).start()
@@ -59,5 +77,6 @@ def test_ningun_trabajo_deja_el_partido_colgado():
 
 
 if __name__ == "__main__":
+    test_el_motivo_de_la_calibracion_llega_al_entrenador()
     test_ningun_trabajo_deja_el_partido_colgado()
     print("cola y fallos: OK")

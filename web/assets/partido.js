@@ -153,10 +153,11 @@ function playerStats(t, fa, fb) {
   return { dist, hiDist: hi(kb) - hi(ka), top, secs, vsecs, mpm: vsecs >= MIN_PLAYER_SPEED_S ? (dist / vsecs) * 60 : null,
     sprints: t.sprints.filter((f) => f >= fa && f <= fb).length,
     passes: ev.filter((e) => e.type === "pass").length, attempts: ev.length, touches,
-    now: trackAt(t, fb) >= 0 ? t.v[fb - t.f0] : null };
+    now: trackAt(t, state.frame) >= 0 ? t.v[state.frame - t.f0] : null };   // «Ahora» es lo que se ve, no el final del tramo
 }
 
 function windowFrames() {
+  if (state.scope === "tramo" && state.tramo) return state.tramo;
   const fb = state.scope === "full" ? Math.max(0, state.n - 1) : state.frame;
   return [state.scope === "last" ? Math.max(0, fb - Math.round(LAST_WINDOW_S * state.fps) + 1) : 0, fb];
 }
@@ -1358,9 +1359,9 @@ function drawTimeline() {
   ctx.beginPath(); ctx.moveTo(pad, h - 12.5); ctx.lineTo(w - pad, h - 12.5); ctx.stroke();
   ctx.fillStyle = "#6b7c74"; ctx.font = "10px 'SF Mono', ui-monospace, monospace"; ctx.textBaseline = "alphabetic";
   const secs = state.n / state.fps;
-  const stepS = [5, 10, 30, 60, 300, 600].find((s) => secs / s <= 10) || 900;
+  const caben = Math.min(10, Math.floor(w / 58)), stepS = [5, 10, 30, 60, 300, 600, 900].find((s) => secs / s <= caben) || 1800;   // sin que se pisen en el móvil
   for (let s = 0; s <= secs; s += stepS) {
-    ctx.textAlign = s === 0 ? "left" : s + stepS > secs ? "right" : "center";
+    ctx.textAlign = s === 0 ? "left" : X(s * state.fps) > w - 24 ? "right" : "center";
     ctx.fillText(mmss(s), X(Math.min(s * state.fps, state.n - 1)), h - 1);
   }
   // partido en varios vídeos: dónde se unen, y la 2.ª parte con su nombre
@@ -1369,12 +1370,80 @@ function drawTimeline() {
     ctx.fillStyle = dos ? "#eafff4" : "#4d6158"; ctx.fillRect(px - .5, 0, 1, h - 14);
     if (dos) { ctx.textAlign = px > w - 60 ? "right" : "left"; ctx.fillText("2.ª parte", px + (px > w - 60 ? -4 : 4), h - 16); }
   });
+  const tramo = state.arrastre || tramoActivo();
+  if (tramo) {                                            // lo de fuera se apaga; los bordes se pueden arrastrar
+    const [xa, xb] = tramo.map(X);
+    ctx.fillStyle = "rgba(10,15,13,.66)"; ctx.fillRect(0, 0, xa, h - 13); ctx.fillRect(xb, 0, w - xb, h - 13);
+    ctx.fillStyle = "rgba(159,232,112,.10)"; ctx.fillRect(xa, 0, xb - xa, h - 13);
+    ctx.fillStyle = "#9fe870"; ctx.fillRect(xa - 1, 0, 2, h - 13); ctx.fillRect(xb - 1, 0, 2, h - 13);
+    ctx.fillRect(xa - 3, h / 2 - 14, 6, 14); ctx.fillRect(xb - 3, h / 2 - 14, 6, 14);
+    if (state.arrastre) {
+      const txt = tramo.map((f) => mmss(f / state.fps)).join("–"), tx = Math.max(44, Math.min(w - 44, (xa + xb) / 2));
+      ctx.fillStyle = "#0f1613"; ctx.fillRect(tx - 42, 18, 84, 16); ctx.fillStyle = "#eafff4"; ctx.textAlign = "center"; ctx.fillText(txt, tx, 30);
+    }
+  }
   const x = X(state.frame), barra = $("timeline"), seg = Math.floor(state.frame / state.fps);
   if (barra.getAttribute("aria-valuenow") !== String(seg)) {
     barra.setAttribute("aria-valuenow", seg); barra.setAttribute("aria-valuemax", Math.floor(secs)); barra.setAttribute("aria-valuetext", `${mmss(seg)} / ${mmss(secs)}`);
   }
   ctx.fillStyle = "#fff"; ctx.fillRect(x - 1, 0, 2, h - 14);
   ctx.beginPath(); ctx.arc(x, 4, 4, 0, Math.PI * 2); ctx.fill();
+}
+
+// ---------- tramo elegido: arrastrando en la línea de tiempo o escribiendo los minutos ----------
+const tramoActivo = () => (state.scope === "tramo" ? state.tramo : null);
+const enTramo = (f) => { const t = tramoActivo(); return !t || (f >= t[0] && f <= t[1]); };
+const tramoTxt = () => { const [a, b] = state.tramo; return `${mmss(a / state.fps)}–${mmss(b / state.fps)}`; };
+
+function setScope(scope, tramo) {
+  if (scope === "tramo") {
+    const f = state.frame, largo = LAST_WINDOW_S * state.fps;     // sin elegir nada: los 5 minutos desde aquí
+    state.tramo = tramo || state.tramo || (f + largo < state.n ? [f, Math.round(f + largo)] : tramoValido(state.n - 1 - largo, state.n - 1, state.n, state.fps));
+    $("tramoDe").value = mmss(state.tramo[0] / state.fps); $("tramoA").value = mmss(state.tramo[1] / state.fps);
+  }
+  state.scope = scope; state.parar = null; state.mom.showAll = false;
+  document.querySelectorAll("[data-scope]").forEach((x) => { x.classList.toggle("active", x.dataset.scope === scope); x.setAttribute("aria-pressed", String(x.dataset.scope === scope)); });
+  $("tramoForm").hidden = scope !== "tramo";
+  renderAll(true); renderMomentsTab();
+}
+
+function bindTramo() {
+  const barra = $("timeline"), pad = 8;
+  const aFrame = (x) => { const r = barra.getBoundingClientRect(); return Math.max(0, Math.min(state.n - 1, ((x - r.left - pad) / (r.width - 2 * pad)) * (state.n - 1))); };
+  const aX = (f) => barra.getBoundingClientRect().left + pad + (f / (state.n - 1)) * (barra.clientWidth - 2 * pad);
+  let ini = null;
+  barra.onpointerdown = (e) => {
+    if (e.button) return;
+    const t = tramoActivo(), borde = t ? [0, 1].find((k) => Math.abs(aX(t[k]) - e.clientX) <= (e.pointerType === "mouse" ? 6 : 14)) : undefined;
+    ini = { x: e.clientX, fijo: borde == null ? aFrame(e.clientX) : t[1 - borde], movido: false };   // desde un borde se ajusta el tramo
+    barra.setPointerCapture(e.pointerId);
+  };
+  barra.onpointermove = (e) => {
+    if (!ini) {
+      const t = tramoActivo(); barra.style.cursor = t && t.some((f) => Math.abs(aX(f) - e.clientX) <= 6) ? "ew-resize" : ""; return;
+    }
+    if (!ini.movido && Math.abs(e.clientX - ini.x) < 6) return;
+    ini.movido = true;
+    state.arrastre = tramoValido(ini.fijo, aFrame(e.clientX), state.n, state.fps);
+    drawTimeline();                                                // las cifras, al soltar: en un partido entero tardan
+  };
+  barra.onpointerup = (e) => {
+    const i = ini, t = state.arrastre; ini = null; state.arrastre = null;
+    if (!i) return;
+    if (i.movido && t) {
+      setScope("tramo", t);
+      if ($("tramoForm").getBoundingClientRect().top > innerHeight) toast(`Tramo ${tramoTxt()}: las cifras y las listas de abajo son solo de esos minutos.`, 5000);
+    } else seekFrame(Math.round(aFrame(e.clientX)));
+  };
+  barra.onpointercancel = () => { ini = null; state.arrastre = null; drawTimeline(); };
+  $("tramoForm").onsubmit = (e) => {
+    e.preventDefault();
+    const a = segundosDe($("tramoDe").value), b = segundosDe($("tramoA").value), fin = state.n / state.fps;
+    if (a == null || b == null) { toast("Escribe los minutos así: 12:30"); return; }
+    if (a >= b || a >= fin) { toast("El principio del tramo tiene que ir antes que el final, dentro del vídeo."); return; }
+    setScope("tramo", tramoValido(a * state.fps, b * state.fps, state.n, state.fps));
+  };
+  $("tramoVer").onclick = () => { const [a, b] = state.tramo; seekFrame(a); state.parar = b; video.play().catch(() => {}); };
 }
 
 // ---------- panel de jugador ----------
@@ -1870,14 +1939,14 @@ const nameOfLabel = (l) => {
 function filteredMoments() {
   const { team, kind, type } = state.mom;
   return (state.data.moments || []).filter((m) =>
-    (team === "all" || m.team === team) && (kind === "all" || m.kind === kind) && (!type || m.type === type));
+    enTramo(m.start) && (team === "all" || m.team === team) && (kind === "all" || m.kind === kind) && (!type || m.type === type));
 }
 
 function drawMoments() {
   const all = state.data.moments || [];
   const fb = state.match.feedback || {};
   const { team, kind } = state.mom;
-  const base = all.filter((m) => (team === "all" || m.team === team) && (kind === "all" || m.kind === kind));
+  const base = all.filter((m) => enTramo(m.start) && (team === "all" || m.team === team) && (kind === "all" || m.kind === kind));
   const counts = {};
   for (const m of base) counts[m.type] = (counts[m.type] || 0) + 1;
   $("momTypes").innerHTML = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([t, c]) =>
@@ -1905,7 +1974,7 @@ function drawMoments() {
         <div class="d">${momentText(m, nameOfLabel)}</div></div>
       <div class="fb"><button class="ok ${f === "ok" ? "on" : ""}" data-fb="ok" title="Correcto" aria-label="Marcar como correcto"><svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg></button><button class="ko ${f === "ko" ? "on" : ""}" data-fb="ko" title="No es un fallo" aria-label="Marcar como no es un fallo"><svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div>
     </div>`;
-  }).join("") : `<div class="none" style="padding:18px;color:var(--muted);text-align:center">No hay momentos con estos filtros.</div>`);
+  }).join("") : `<div class="none" style="padding:18px;color:var(--muted);text-align:center">${tramoActivo() ? "No hay momentos en este tramo con estos filtros." : "No hay momentos con estos filtros."}</div>`);
 }
 
 function setupMoments() {
@@ -1975,7 +2044,9 @@ function showCalibWarning(c) {
   const pct = Math.round(100 * (c?.score || 0));
   el.className = `calib-warn ${c?.label === "mala" || (share != null && share < 0.5) ? "bad" : ""}`;
   const alAzar = c?.label === "mala" && c.advantage != null;      // encaja como un campo puesto al azar: ni el % de vídeo válido vale
-  const what = alAzar
+  const what = campoAMedias(state.data.meta) && !partial
+    ? `<b>El campo encaja con tus puntos, pero no en todo el vídeo.</b> Lejos de donde marcaste, las líneas se separan de las pintadas, y las posiciones, distancias y velocidades pueden fallar.`
+    : alAzar
     ? `<b>El campo no está bien situado en este vídeo.</b> Las líneas dibujadas coinciden con las del césped casi como si se hubieran puesto al azar. No te fíes de las posiciones, distancias, velocidades ni fases hasta calibrarlo.`
     : partial
     ? `<b>El campo solo está bien situado en el ${Math.round(100 * share)} % del vídeo.</b> En el resto no se muestran posiciones ni se cuentan métricas (mejor un hueco que un dato falso).`
@@ -2128,6 +2199,10 @@ function renderAll(force = false) {
   $("timeLabel").textContent = `${mmss(state.frame / state.fps)} / ${mmss(state.n / state.fps)}` +
     (mc == null ? "" : ` · min ${mmss(mc)}`);
   const [fa, fb] = windowFrames();
+  if (state.parar != null && !video.paused && state.frame >= state.parar) {   // «Ver el tramo» se para en su final…
+    if (state.frame <= state.parar + state.fps) video.pause();                 // …salvo que ya se haya saltado a otro sitio
+    state.parar = null;
+  }
   $("rangeLabel").textContent = `${mmss(fa / state.fps)}–${mmss(fb / state.fps)}`;
   const ps = possessionStats(0, fb), pa = ps.pct;
   // resultado leído del marcador de la retransmisión en este instante (A a la izquierda, B a la derecha)
@@ -2172,7 +2247,7 @@ function phaseItems(f) {
   else items = (d.events || []).map((e) => ({ ...e, src: "eventos", t: e.t, start: e.frame, dur: 0, id: `ev-${e.frame}-${e.type}` }));
   return items.filter((x) => f.tipos.includes(x.type) && (!f.equipo || x.team === f.equipo)
     && (!f.resultados || f.resultados.includes(x.outcome))
-    && inMinutes(f, x))
+    && inMinutes(f, x) && enTramo(x.start))
     .sort((a, b) => (f.orden === "duracion" ? (b.dur || 0) - (a.dur || 0) : f.orden === "gravedad" ? (b.score || 0) - (a.score || 0) : a.t - b.t));
 }
 
@@ -2193,7 +2268,7 @@ function drawPhases() {
   const f = state.phFilter;
   const mm = (s) => (s == null ? "—" : s >= 60 ? `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, "0")} s` : `${fmt(s, 0)} s`);
   $("phSummary").innerHTML = ["A", "B"].map((k) => {
-    const x = S[k] || {}, t = teamInfo(state.match, k);
+    const x = tramoActivo() ? fasesDelTramo(d.phases, k, tramoActivo()) : S[k] || {}, t = teamInfo(state.match, k);
     return `<div class="ph-team"><div class="ph-name"><i style="background:${t.ui}"></i>${esc(t.name)}</div>
       <div class="ph-kpis">
         <button class="ph-kpi" data-q='{"fuente":"fases","tipos":["ataque_estatico"],"equipo":"${k}","metrica":"tiempo_total"}'><b>${mm(x.static_attack_s)}</b><span>en ataque estático${x.static_attack_pct != null ? ` · ${fmt(x.static_attack_pct, 1)} % de su posesión` : ""}</span></button>
@@ -2219,7 +2294,7 @@ function drawPhases() {
     : f.metrica === "conteo" ? `<b>${items.length}</b>` : `${items.length} resultados`;
   $("askAnswer").hidden = !f.explicacion && f.metrica === "lista";
   const entendido = window.PIZARRA_LANG === "en" && window.PIZARRA_FILTRO_EN && / de /.test(f.explicacion) ? window.PIZARRA_FILTRO_EN(f, teamName) : f.explicacion;
-  $("askAnswer").innerHTML = `<div class="ans-main">${head}</div>${f.explicacion ? `<div class="small muted">He entendido: ${esc(entendido)}${state.phTranslator ? ` <span class="faint">(${esc(state.phTranslator)})</span>` : ""}</div>` : ""}`;
+  $("askAnswer").innerHTML = `<div class="ans-main">${head}</div>${tramoActivo() ? `<div class="small muted">Solo del tramo ${tramoTxt()}.</div>` : ""}${f.explicacion ? `<div class="small muted">He entendido: ${esc(entendido)}${state.phTranslator ? ` <span class="faint">(${esc(state.phTranslator)})</span>` : ""}</div>` : ""}`;
   const shown = f.limite ? items.slice(0, f.limite) : items.slice(0, 300);
   $("phList").innerHTML = shown.length ? shown.map((x) => {
     const t = teamInfo(state.match, x.team);
@@ -2230,7 +2305,7 @@ function drawPhases() {
         <span class="muted small" style="font-weight:400">${esc(t.name)}${x.dur ? ` · ${fmt(x.dur, 1)} s` : ""}</span></div>
         <div class="d">${phaseText(x)}</div></div></div>`;
   }).join("") + (items.length > shown.length ? `<p class="small muted">Y ${items.length - shown.length} más.</p>` : "")
-    : `<div class="none" style="padding:18px;color:var(--muted);text-align:center">No hay jugadas con estos filtros.</div>`;
+    : `<div class="none" style="padding:18px;color:var(--muted);text-align:center">${tramoActivo() ? "No hay jugadas en este tramo con estos filtros." : "No hay jugadas con estos filtros."}</div>`;
   const upd = (patch) => { state.phFilter = { ...state.phFilter, ...patch, explicacion: "" }; state.phTranslator = null; drawPhases(); };
   $("phSrc").onchange = (e) => upd({ fuente: e.target.value, tipos: SOURCE_TYPES[e.target.value], resultados: null });
   $("phType").onchange = (e) => upd({ tipos: e.target.value === "*" ? SOURCE_TYPES[f.fuente] : [e.target.value] });
@@ -2351,10 +2426,7 @@ function bindUI() {
     if (salto) seekFrame(state.frame + salto * state.fps); else if (e.key === "Home") seekFrame(0); else if (e.key === "End") seekFrame(state.n - 1); else return;
     e.preventDefault(); video.pause();
   };
-  $("timeline").onclick = (e) => {
-    const r = e.currentTarget.getBoundingClientRect(), pad = 8;
-    seekFrame(Math.round(((e.clientX - r.left - pad) / (r.width - 2 * pad)) * (state.n - 1)));
-  };
+  bindTramo();
   overlay.onclick = (e) => {
     const r = overlay.getBoundingClientRect(), s = r.width / state.data.meta.width;
     const x = (e.clientX - r.left) / s, y = (e.clientY - r.top) / s;
@@ -2555,10 +2627,7 @@ function bindUI() {
     renderAll(true);
     renderMomentsTab();
   }));
-  document.querySelectorAll("[data-scope]").forEach((b) => (b.onclick = () => {
-    document.querySelectorAll("[data-scope]").forEach((x) => x.classList.toggle("active", x === b));
-    state.scope = b.dataset.scope; renderAll(true);
-  }));
+  document.querySelectorAll("[data-scope]").forEach((b) => (b.onclick = () => setScope(b.dataset.scope)));
   document.querySelectorAll("[data-filter]").forEach((b) => (b.onclick = () => {
     document.querySelectorAll("[data-filter]").forEach((x) => x.classList.toggle("active", x === b));
     state.filter = b.dataset.filter; renderAll(true);

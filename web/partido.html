@@ -165,7 +165,7 @@
             </div>
           </div>
         </details>
-        <div class="timeline" id="timeline" role="slider" tabindex="0" aria-label="Línea de tiempo del partido" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
+        <div class="timeline" id="timeline" role="slider" tabindex="0" aria-label="Línea de tiempo del partido" title="Pulsa para ir a un momento. Arrastra para elegir un tramo." aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
           <canvas id="timelineCanvas" aria-hidden="true"></canvas>
         </div>
         <div class="legend small">
@@ -280,7 +280,15 @@
             <button class="seg-btn active" data-scope="full">Partido completo</button>
             <button class="seg-btn" data-scope="all">Hasta ahora</button>
             <button class="seg-btn" data-scope="last">Últimos 5 min</button>
+            <button class="seg-btn" data-scope="tramo" title="También puedes arrastrar sobre la línea de tiempo">Elegir tramo</button>
           </div>
+          <form class="tramo-form small" id="tramoForm" hidden>
+            <label>Desde <input class="input mono" id="tramoDe" inputmode="text" autocomplete="off" aria-label="Principio del tramo, en minutos y segundos del vídeo"></label>
+            <label>hasta <input class="input mono" id="tramoA" inputmode="text" autocomplete="off" aria-label="Final del tramo, en minutos y segundos del vídeo"></label>
+            <span class="muted">del vídeo</span>
+            <button class="btn sm" type="submit">Aplicar</button>
+            <button class="btn sm primary" type="button" id="tramoVer">Ver el tramo</button>
+          </form>
           <div class="spacer"></div>
           <span class="mono small range"><i class="live"></i><span id="rangeLabel">00:00–00:00</span></span>
         </div>

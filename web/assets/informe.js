@@ -81,6 +81,9 @@ function renderHead() {
   else if (kitsAlike(R.data.meta, m)) { $("teamsWarn").innerHTML = kitsAlikeNote(R.id); $("teamsWarn").hidden = false; }
   // el partido se analizó con una versión que repartía peor los equipos: en papel también se dice
   $("viejasWarn").hidden = !!R.data.meta.team_split || R.data.tracks.length <= 10;
+  if (campoAMedias(R.data.meta)) {
+    $("campoWarn").querySelector("b").textContent = "El campo no encaja en todo el vídeo.";
+  }
   $("campoWarn").hidden = !campoMal();                                       // el mismo aviso que en el análisis: es lo que lee el entrenador
   $("campoLink").href = `calibrar.html?id=${encodeURIComponent(R.id)}`;
   $("viejasLink").href = `partido.html?id=${encodeURIComponent(R.id)}`;

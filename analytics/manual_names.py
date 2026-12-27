@@ -39,6 +39,30 @@ def find_label(ref: list, boxes: list, tracks: list) -> str | None:
     return None
 
 
+def referencia(label: str, boxes: list, tracks: list) -> list | None:
+    """Recuadro de referencia de un jugador del análisis anterior: hacia la mitad de sus apariciones y, si puede ser,
+    sin nadie encima, para que en el nuevo análisis no se confunda con el de al lado."""
+    ti = next((i for i, t in enumerate(tracks) if t.get("label") == label), None)
+    if ti is None:
+        return None
+    visto = [(f, b, [o for o in bs if o is not b]) for f, bs in enumerate(boxes) for b in bs or [] if b[0] == ti]
+    if not visto:
+        return None
+    solo = [v for v in visto if all(iou(v[1][1:5], o[1:5]) < 0.05 for o in v[2])] or visto
+    f, b, _ = solo[len(solo) // 2]
+    return [f, *(round(v) for v in b[1:5])]
+
+
+def completa_refs(fichas: dict, refs: dict, boxes: list, tracks: list) -> dict:
+    """Los nombres puestos desde el informe, o a un jugador que no estaba en pantalla, no traen recuadro: se saca del
+    análisis anterior, que es donde su etiqueta todavía es la suya."""
+    out = dict(refs or {})
+    for lab in fichas or {}:
+        if not out.get(lab) and (r := referencia(lab, boxes, tracks)):
+            out[lab] = r
+    return out
+
+
 def remap(players: dict, refs: dict, boxes: list, tracks: list) -> tuple[dict, dict, dict, list]:
     """(players, players_ref, apartados, cambios). Los nombres sin recuadro de referencia se dejan como están."""
     out, out_ref, lost, changes = {}, {}, {}, []
