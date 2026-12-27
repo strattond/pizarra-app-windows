@@ -2072,9 +2072,11 @@ function showCifrasWarning() {
   // antes del suavizado 2, el temblor de una cámara baja se sumaba como metros corridos (research/suavizado)
   const antiguo = !(d.meta.position_smoothing >= 2) && ["A", "B"].some((t) => eq[t]?.distance_km > 0);
   const equipos = !d.meta.team_split && d.tracks.length > 10;      // equipos votados una sola vez por jugador (analytics/equipos.py)
-  if (!(afectado || antiguo || equipos) || state.match.status !== "ready") { el.hidden = true; return; }
+  const botas = d.meta.ball_chosen && d.meta.ball_boot_frames == null;   // balón elegido antes de saber quitar botas (analytics/balon_quieto.py)
+  if (!(afectado || antiguo || equipos || botas) || state.match.status !== "ready") { el.hidden = true; return; }
   el.classList.toggle("bad", afectado);
   el.innerHTML = `<span>${afectado ? "<b>Las distancias, velocidades y posesión de este partido están vacías por un fallo de Pizarra ya corregido.</b> Se arregla sin volver a analizar el vídeo: tarda unos minutos."
+      : !antiguo && !equipos ? "<b>Ahora Pizarra confunde menos las botas con el balón.</b> En este partido pueden cambiar la posesión y los pases. Se rehacen en unos minutos, sin volver a analizar el vídeo."
       : !antiguo ? "<b>Ahora Pizarra distingue mejor de qué equipo es cada jugador.</b> En este partido alguno puede contar para el rival. Se corrige en unos minutos, sin volver a analizar el vídeo; tus cambios de equipos y nombres se conservan."
       : "<b>Ahora Pizarra mide mejor las distancias y las velocidades.</b> En este partido pueden salir de más, sobre todo si la cámara estaba baja. Se rehacen en unos minutos, sin volver a analizar el vídeo."}</span>
     <button class="btn sm primary" id="cifrasBtn">Actualizar cifras</button>`;

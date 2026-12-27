@@ -316,7 +316,7 @@ def corrige(video: str, dets: pd.DataFrame, meta: dict, m: dict | None = None) -
     meta["team_split"] = inf
     if p is None:
         return dets
-    from .pipeline import kit_hex
+    from .pipeline import kit_pareja
     c = p.argmax(1)
     seguros = [p[:, k] >= min(.8, np.quantile(p[c == k, k], .5)) if (c == k).any() else np.zeros(len(c), bool) for k in (0, 1)]
     if not all(x.any() for x in seguros):
@@ -359,7 +359,7 @@ def corrige(video: str, dets: pd.DataFrame, meta: dict, m: dict | None = None) -
             v = descriptor(list(m["lab"][i]))
             if v is not None:
                 lab[str(int(t))] = [round(float(x), 2) for x in v]
-    meta["kit_colors"] = dict(zip("AB", (kit_hex(x) for x in bgr)))
+    meta["kit_colors"] = dict(zip("AB", kit_pareja(*bgr)))
     v = pd.Series(votos)
     # cuántas veces cambia el color de equipo entre dos recortes seguidos de la misma persona: 1–4 % en 8 vídeos y 8 % en el de
     # equipaciones casi iguales (blanco contra amarillo claro), que es también el que más falla

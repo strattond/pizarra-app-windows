@@ -1487,6 +1487,8 @@ window.PIZARRA_EN = {
 "{1} pasó a {2} ({3} %); {4} valía más ({5} %).": "{1} passed to {2} ({3} %); {4} was worth more ({5} %).",
 "En todos los pases se eligió la opción de más valor.": "The highest-value option was chosen in every pass.",
 "Las opciones de pase no están listas: {0}": "The pass options are not ready: {0}",
+"Ahora Pizarra confunde menos las botas con el balón.": "Pizarra now mistakes boots for the ball less often.",
+"En este partido pueden cambiar la posesión y los pases. Se rehacen en unos minutos, sin volver a analizar el vídeo.": "Possession and passes may change in this match. They can be rebuilt in minutes, without analysing the video again.",
 "Ahora Pizarra mide mejor las distancias y las velocidades.": "Pizarra now measures distances and speeds better.",
 "En este partido pueden salir de más, sobre todo si la cámara estaba baja. Se rehacen en unos minutos, sin volver a analizar el vídeo.": "In this match they may be too high, especially if the camera was low. They can be rebuilt in minutes, without analysing the video again.",
 "El recuadro del jugador no es válido": "The player box is not valid",
