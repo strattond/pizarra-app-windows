@@ -9,7 +9,7 @@ const WEB = path.join(__dirname, "..", "web"), lee = (f) => fs.readFileSync(path
 // páginas del producto. Las de trabajo interno (anotador, etiquetar, revisar) están solo en español
 const ARCHIVOS = ["index.html", "en-directo.html", "partido.html", "informe.html", "calibrar.html", "equipos.html", "evolucion.html",
   "primera-persona.html", "previa.html", ...["common", "hechos", "notas", "library", "partido", "informe", "calibrar", "equipos", "evolucion", "coach",
-    "cobertura", "revision-pases", "continuidad", "resumen", "primera-persona", "previa"].map((x) => `assets/${x}.js`), "servidor"]
+    "cobertura", "revision-pases", "continuidad", "resumen", "primera-persona", "previa", "actualizar"].map((x) => `assets/${x}.js`), "servidor"]
   .filter((f) => f === "servidor" || fs.existsSync(path.join(WEB, f)));   // la edición pública no lleva todas las páginas
 
 function traductor() {
@@ -24,13 +24,15 @@ const ES = /[áéíóúñ¿¡«]|(^|[^\p{L}])(el|la|los|las|un|una|del|de|con|pa
 // códigos, rutas y siglas que no son texto, y palabras que se escriben igual en los dos idiomas
 const NEUTRO = /^(WWDLW|LDWWW|en-GB|es-ES|[\w{}\u0001\u0002/.-]+\.(csv|pdf|json|mp4)|data\/.*)$/;
 // mensajes que llegan del servidor y de los pasos del análisis, y nombres de los puntos del campo
-const PYTHON = ["serve.py", "analyze.py", "analytics/metrics.py", "analytics/biblioteca.py", "analytics/paquete.py"];
+const PYTHON = ["serve.py", "analyze.py", "analytics/metrics.py", "analytics/biblioteca.py", "analytics/paquete.py", "analytics/actualizar.py"];
 function dePython() {
   const out = Object.values(JSON.parse(lee("assets/landmarks.json")).points).map((p) => p.name);
   for (const f of PYTHON) {
     const src = fs.readFileSync(path.join(WEB, "..", f), "utf8").replace(/"\s*\n\s*f?"/g, "");      // cadenas partidas en varias líneas
-    for (const m of src.matchAll(/(?:\bstep\(|step=|_err\(\d+, |(?:RuntimeError|ValueError|NoValido|FileExistsError|CalibrationNeeded|CalibrationNeededError)\(|(?:_cancelado|_fallid[oa])\(mid, |\w+_error=)f?"([^"]+)"/g))
+    for (const m of src.matchAll(/(?:\bstep\(|step=|_err\(\d+, |(?:RuntimeError|ValueError|NoValido|FileExistsError|CalibrationNeeded|CalibrationNeededError|Aviso)\(|(?:_cancelado|_fallid[oa])\(mid, |\w+_error=)f?"([^"]+)"/g))
       out.push(m[1].replace(/\{[^}]*\}/g, () => "\u00010\u0002"));
+    // por qué no se puede actualizar ahora: frases que devuelve una función
+    for (const m of src.matchAll(/^ +return "([A-ZÁÉÍÓÚ][^"]{20,}\.)"/gm)) out.push(m[1]);
   }
   // puntos y líneas del campo de calibrar.html: salen de aquí con las medidas de cada partido
   const campo = fs.readFileSync(path.join(WEB, "..", "analytics/profile.py"), "utf8");

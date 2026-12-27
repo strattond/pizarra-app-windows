@@ -44,25 +44,25 @@ def _cut(e: Exception) -> bool:
     return isinstance(e, (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException, ssl.SSLError))
 
 
-def _download(url: str, dest: Path, sha: str, size: int) -> None:
+def _download(url: str, dest: Path, sha: str, size: int, job: dict = JOB) -> None:
     """Descarga un archivo; si la conexión se corta, sigue donde se quedó, también después de cerrar la app."""
     tmp = dest.with_suffix(dest.suffix + ".part")
-    base, fails = JOB["done"], 0
+    base, fails = job["done"], 0
     while True:
         have = tmp.stat().st_size if tmp.exists() else 0
         if have > size:
             tmp.unlink(); have = 0
         if have == size:
             break
-        JOB["done"], start_at = base + have, have
+        job["done"], start_at = base + have, have
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "Pizarra", **({"Range": f"bytes={have}-"} if have else {})})
             with urllib.request.urlopen(req, timeout=30) as r:
                 if have and r.status != 206:                # el servidor no sabe seguir a medias: desde el principio
-                    have = start_at = 0; JOB["done"] = base
+                    have = start_at = 0; job["done"] = base
                 with tmp.open("ab" if have else "wb") as f:
                     while chunk := r.read(1 << 18):
-                        f.write(chunk); have += len(chunk); JOB["done"] = base + have
+                        f.write(chunk); have += len(chunk); job["done"] = base + have
             if have < size:
                 raise ConnectionError("timed out")
         except Exception as e:  # noqa: BLE001

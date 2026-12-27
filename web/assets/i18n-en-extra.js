@@ -419,6 +419,11 @@ window.PIZARRA_EN_RE = [
   [/^¿Árbitro\?$/, "Referee?"], [/^¿No es jugador\?$/, "Not a player?"],
   [/^(\d+) jugadores marcados con ¿\? : su camiseta se parece más a la del otro equipo$/, "$1 players marked ¿? : their shirt looks more like the other team's"],
   [/^✓ (\d+) corregidos$/, "✓ $1 corrected"],
+  [/^(.+)\. Tus partidos se quedan como están\.$/, "$1. Your matches stay as they are."],
+  [/^Descargando: (.+) de (.+) MB\. Puedes seguir usando Pizarra\.$/, "Downloading: $1 of $2 MB. You can keep using Pizarra."],
+  [/^Se descargarán (.+) MB\.$/, "$1 MB will be downloaded."],
+  [/^Pizarra se ha actualizado a la versión (.+)\. Tus partidos siguen aquí\.$/, "Pizarra has been updated to version $1. Your matches are still here."],
+  [/^Falta espacio en el disco: libera (.+) GB y vuelve a intentarlo\.$/, "Not enough disk space: free up $1 GB and try again."],
   [/\bEquipación clara\b/g, "Lighter kit"],          // nombres por defecto de los equipos, dentro de otras frases
   [/\bEquipación oscura\b/g, "Darker kit"],
   [/^Analizado con un campo de ([\d,.]+) × ([\d,.]+) m\. Las medidas reales mejoran metros, velocidades, áreas y tiros\.$/, "Analysed with a $1 × $2 m pitch. The real measurements improve metres, speeds, areas and shots."],

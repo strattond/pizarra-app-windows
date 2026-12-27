@@ -52,6 +52,11 @@ jobs:
           .venv/Scripts/python.exe windows/smoke.py
           if ($LASTEXITCODE -ne 0) { throw "Launcher smoke test failed" }
           python windows/release.py package
+      - name: Update the packaged app from inside
+        run: |
+          $env:PIZARRA_TEST = ''
+          .venv/Scripts/python.exe windows/update.py Pizarra-Windows-x64.zip .venv "C:/Users/Public/José Coach/Pizarra test"
+          if ($LASTEXITCODE -ne 0) { throw "Update failed" }
       - uses: actions/upload-artifact@v4
         with:
           name: Pizarra-Windows-x64

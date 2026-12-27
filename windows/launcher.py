@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
 sys.path.insert(0, str(ROOT))
 import serve
+from analytics import actualizar
 from analytics.media import ensure_on_path
 
 PORT = 8795
@@ -27,6 +28,15 @@ def open_window(url):
         subprocess.Popen([edge, "--app=" + url])
     else:
         webbrowser.open(url)
+
+
+def open_after_update(url):
+    """The page that started the update waits and reloads itself. Open a window only if there is none."""
+    for _ in range(20):
+        if actualizar.VISTA:
+            return
+        time.sleep(.5)
+    open_window(url)
 
 
 def running_url(wait=15):
@@ -72,7 +82,10 @@ def main():
             threading.Thread(target=job, daemon=True).start()
         url = f"http://127.0.0.1:{port}/"
         print("Pizarra", url, "\nKeep this window open while you use Pizarra. Close it to stop.", flush=True)
-        open_window(url)
+        if os.environ.pop("PIZARRA_UPDATED", None):
+            threading.Thread(target=open_after_update, args=(url,), daemon=True).start()
+        else:
+            open_window(url)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
@@ -81,7 +94,9 @@ def main():
             if serve.RUN["proc"] is not None:
                 serve._matar(serve.RUN["proc"])
             PORT_FILE.unlink(missing_ok=True)
+    if actualizar.JOB["estado"] == "instalando":
+        return actualizar.REINICIAR
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

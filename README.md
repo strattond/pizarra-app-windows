@@ -33,7 +33,7 @@ Windows 10 or 11 x64, Microsoft Edge or Chrome, and several GB of free space plu
 2. Open **Pizarra.exe**. The first launch installs Python and the analysis tools. Leave the console open while you work.
 3. Click **Download models** in Matches. Once setup finishes you can analyse videos offline.
 
-Keep the folder, including `web/data`, which holds your local library. Back it up before updating. Close the console window to stop Pizarra.
+Keep the folder, including `web/data`, which holds your local library. To update, use the notice in the match library, or "Check for updates" at the bottom: your matches, videos and models stay in place. Close the console window to stop Pizarra.
 
 ### Getting started
 
