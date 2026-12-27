@@ -144,14 +144,15 @@ if __name__ == "__main__":
         _cand = meta.pop("_ball_candidates", None)
         (out / "ball_candidates.csv").unlink(missing_ok=True)
         if _cand is not None and len(_cand):
-            from analytics.balon_quieto import elige, fondo
+            from analytics.balon_quieto import elige, fondo, sin_botas
             _cand.to_csv(out / "ball_candidates.csv", index=False)
             _fl = fondo(dict(meta, camera_flow=str(out / "camera_flow.npz") if (out / "camera_flow.npz").exists() else None))
             ball, _solo = elige(_cand, _fl, meta["fps"], float(max(meta["width"], meta["height"])),
                                 meta.get("camera_cuts") or [], meta.get("frame_stride"))
-            meta["ball_chosen"], meta["ball_only_still_frames"] = _fl is not None, _solo
+            ball, _botas = sin_botas(ball, dets, meta["fps"], meta.get("frame_stride") or 1)
+            meta["ball_chosen"], meta["ball_only_still_frames"], meta["ball_boot_frames"] = _fl is not None, _solo, _botas
             ball.to_csv(out / "ball_raw.csv", index=False)
-            print(f"balón: {len(ball)} fotogramas; en otros {_solo} solo había algo quieto", flush=True)
+            print(f"balón: {len(ball)} fotogramas; en otros {_solo} solo había algo quieto y en {_botas}, una bota o una mano", flush=True)
         # balón poco visto (lejos, pequeño): buscarlo con zoom donde debería estar (tools/ball_fill.py)
         if len(ball) and ball["frame"].nunique() < 0.8 * -(-meta["frames"] // max(1, meta.get("frame_stride") or 1)):
             (out / "meta.json").write_text(json.dumps(meta, indent=2, default=float))
