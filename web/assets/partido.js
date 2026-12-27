@@ -1218,14 +1218,17 @@ function drawMinimap() {
     if (!p) return;
     if (!insidePitch(p)) { outside++; return; }
     const est = isEst(t,f) || !detected.has(i);
-    if (est && !showEst) { hidden++; return; }
-    const between=est && stable && [f-1,f+1].every(g=>state.rawBoxes[g]?.some(b=>b[0]===i));
+    // entre dos fotogramas analizados en los que se le ve no es una estimación: con uno de cada dos analizado, parpadearía
+    const salto=Math.max(2,d.meta.frame_stride||1), hay=(g)=>state.rawBoxes?.[g]?.some(b=>b[0]===i);
+    const cerca=(s)=>{ for(let k=1;k<salto;k++) if(hay(f+s*k)) return true; return false; };
+    const between=est && cerca(-1) && cerca(1);
+    if (est && !between && !showEst) { hidden++; return; }
     onPitch.push({t,i,p,est,between});
   });
   const selected = onPitch.find(o=>o.i===state.selected);
   $("liveCalibrate").href = "calibrar.html?id="+encodeURIComponent(state.id)+"&frames="+f;
   $("livePosition").textContent = selected
-    ? (showIdentity(selected.t,f)?liveLabel(selected.t,f):"Identidad sin verificar")+" · "+(stable?"Vista suavizada · ":"")+(selected.est ? "Interpolación" : "Proyección de los pies")+
+    ? (showIdentity(selected.t,f)?liveLabel(selected.t,f):"Identidad sin verificar")+" · "+(stable?"Vista suavizada · ":"")+(selected.est && !selected.between ? "Interpolación" : "Proyección de los pies")+
       ` · X ${fmt(selected.p[0],1)} m · Y ${fmt(selected.p[1],1)} m desde la esquina superior izquierda.`
     : state.selected != null ? "Sin posición mostrable para este jugador en el fotograma."
     : "Campo "+PITCH.L+" × "+PITCH.W+" m · Selecciona un jugador para ver sus coordenadas.";
@@ -1296,7 +1299,7 @@ function drawMinimap() {
     if (b[4]) ctx.fill();
     ctx.stroke(); ctx.restore();
   }
-  const estimated = onPitch.filter(o=>o.est).length;
+  const estimated = onPitch.filter(o=>o.est && !o.between).length;
   $("onScreen").textContent = (onPitch.length-estimated)+" con detección · "+estimated+" estimadas"+
     (outside ? " · "+outside+" fuera" : "");
   const pi = d.possession[f];
@@ -1681,13 +1684,6 @@ function drawOverview() {
 }
 
 // abreviaturas habituales en español (únicas dentro de un dibujo)
-const ROLE_ABBR = { "Lateral izquierdo": "LI", "Lateral derecho": "LD", "Central": "DFC", "Central izquierdo": "DFCI",
-  "Central derecho": "DFCD", "Carrilero izquierdo": "CRI", "Carrilero derecho": "CRD", "Pivote izquierdo": "PIVI",
-  "Pivote derecho": "PIVD", "Mediocentro defensivo": "MCD", "Mediocentro": "MC", "Mediocentro izquierdo": "MCI",
-  "Mediocentro derecho": "MCDE", "Interior izquierdo": "INI", "Interior derecho": "IND", "Medio izquierdo": "MI",
-  "Medio derecho": "MD", "Mediapunta": "MP", "Mediapunta izquierdo": "MPI", "Mediapunta derecho": "MPD",
-  "Extremo izquierdo": "EI", "Extremo derecho": "ED", "Delantero centro": "DC", "Delantero izquierdo": "DCI",
-  "Delantero derecho": "DCD" };
 const roleAbbr = (n) => ROLE_ABBR[n] || n.split(" ").map((w) => w[0]).join("").slice(0, 3).toUpperCase();
 
 // minigráfica de la intensidad por tramos de 15 min (huecos donde no hay datos suficientes)
@@ -2261,6 +2257,7 @@ async function askMatch(q) {
   $("askBtn").disabled = true; $("askBtn").setAttribute("aria-busy", "true");
   try {
     const r = await api("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: state.id, q }) });
+    if (r.entendido === false) { toast(r.filtro.explicacion, 6000); return; }
     state.phFilter = { ...defaultPhaseFilter(), ...r.filtro }; state.phTranslator = r.traductor;
     drawPhases();
   } catch (e) { toast(`No se pudo interpretar la pregunta: ${e.message}`); }
@@ -2645,6 +2642,7 @@ function bindUI() {
   showCifrasWarning();
   showCalibWarning(state.data.meta.calibration_check);
   if (teamsDoubtful(state.data.meta, state.match)) { $("teamsWarn").innerHTML = `<span>${teamsNote(state.id)}</span>`; $("teamsWarn").hidden = false; }
+  else if (teamsCrowded(state.data, state.match)) { $("teamsWarn").innerHTML = `<span>${teamsCrowdedNote(state.id, state.data)}</span>`; $("teamsWarn").hidden = false; }
   else if (kitsAlike(state.data.meta, state.match)) { $("teamsWarn").innerHTML = `<span>${kitsAlikeNote(state.id)}</span>`; $("teamsWarn").hidden = false; }
   showReviewCard(); showLostNames();
   for (const k of ["distance", "mpm", "hi", "top", "passes"]) {        // cifras por jugador: en pruebas

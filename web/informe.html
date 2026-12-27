@@ -29,19 +29,25 @@
 
   <main class="report" id="report">
     <h1 class="solo-lector" id="pageTitle">Informe de partido</h1>
+    <p class="sheet cargando-nota no-print" id="cargando" role="status">Cargando los datos del partido…</p>
     <section class="sheet">
       <div class="r-head">
         <div class="r-brand"><img src="assets/logo.svg" alt="" width="26" height="26"><span>Pizarra</span><em>Informe de partido</em></div>
         <div class="r-meta" id="rMeta"></div>
       </div>
       <div class="r-teams" id="rTeams"></div>
-      <p class="caption" id="teamsWarn" hidden></p>
+      <p class="caption r-aviso" id="teamsWarn" hidden></p>
+      <p class="caption r-aviso" id="campoWarn" hidden><b>El campo no está bien situado en este vídeo.</b> No te fíes de las posiciones, distancias, velocidades ni fases hasta calibrarlo. <a id="campoLink" class="no-print">Calibrar el campo</a></p>
+      <p class="caption r-aviso" id="viejasWarn" hidden><b>Cifras de una versión anterior.</b> Ahora Pizarra reparte mejor los equipos y puede cambiar todo el informe. <a id="viejasLink" class="no-print">Actualizar cifras en el análisis</a></p>
       <div class="kpi-grid" id="kpis"></div>
     </section>
 
     <section class="sheet ej" id="ejSheet">
       <h2>Para el primer entrenador · <span id="ejTeam"></span></h2>
-      <p class="caption no-print">Lo escribe el analista: Pizarra no saca conclusiones tácticas por su cuenta. Se guarda en el Cuaderno técnico y sale en el PDF; lo que dejes vacío no se imprime.</p>
+      <h3>Lo que dicen los datos</h3>
+      <ul class="hechos" id="ejHechos"></ul>
+      <p class="caption" id="ejHechosNota"></p>
+      <p class="caption no-print ej-nota">Las conclusiones las escribes tú: Pizarra no las saca por su cuenta. Se guardan en el Cuaderno técnico y salen en el PDF; lo que dejes vacío no se imprime.</p>
       <div class="ej-grid">
         <div class="ej-col" data-g="conclusiones"><h3>Conclusiones</h3></div>
         <div class="ej-col" data-g="mantener"><h3>Mantener</h3></div>
@@ -127,9 +133,11 @@
       <h2>Forma del equipo</h2>
       <canvas id="shapeChart" class="chart" role="img" aria-label="Forma del equipo a lo largo del partido"></canvas>
       <p class="caption">Anchura (de banda a banda) y profundidad (de la línea más retrasada a la más adelantada) de los jugadores de campo, sin porteros. Media móvil.</p>
-      <h3>Cronología de pases y pérdidas</h3>
-      <p class="caption" id="reviewedNote"></p>
-      <div class="events" id="events"></div>
+      <div id="eventsBox">
+        <h3>Cronología de pases y pérdidas</h3>
+        <p class="caption" id="reviewedNote"></p>
+        <div class="events" id="events"></div>
+      </div>
     </section>
 
     <section class="sheet method">
@@ -149,6 +157,7 @@
   <script src="assets/coach.js"></script>
   <script src="assets/espacio.js"></script>
   <script src="assets/cobertura.js"></script>
+  <script src="assets/hechos.js"></script>
   <script src="assets/informe.js"></script>
   <script src="assets/tour.js"></script>
 </body>

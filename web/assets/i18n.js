@@ -15,6 +15,19 @@
   const norm = (s) => s.replace(/\s+/g, " ").trim();
   const template = (s) => { let i = 0; return s.replace(NUM, () => `{${i++}}`); };
 
+  /** El inglés de una frase con cifras escritas, con sus huecos: «tramo de 20 s» sirve para «tramo de 188 s» sin enseñar 20.
+   *  null si alguna cifra no está en el inglés (o sobra una): entonces la entrada solo vale para la frase exacta. */
+  function conHuecos(es, en) {
+    const libres = (es.match(NUM) || []).map((n, i) => ({ n: n.replace(",", "."), i }));
+    let mal = false;
+    const out = en.replace(NUM, (n) => {
+      const j = libres.findIndex((x) => x.n === n || x.n === n.replace(",", "."));
+      if (j < 0) { mal = true; return n; }
+      return `{${libres.splice(j, 1)[0].i}}`;
+    });
+    return mal || libres.length ? null : out;
+  }
+
   // diccionario: exacto y por plantilla (números como huecos)
   let exact = null, byTemplate = null, withGaps = null;
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -30,7 +43,7 @@
         const ids = [...k.matchAll(/\{(\d+)\}/g)].map((m) => +m[1]), fijo = k.replace(/\{\d+\}/g, "").replace(/[^\p{L}]/gu, "").length;
         if (fijo >= 5) withGaps.push({ fijo, ids, en, re: new RegExp("^" + k.split(/\{\d+\}/).map(esc).join("(.+?)") + "$", "u") });
       }
-      else if (/\d/.test(k)) byTemplate.set(template(k), en);
+      else if (/\d/.test(k)) { const v = conHuecos(k, en); if (v != null && !byTemplate.has(template(k))) byTemplate.set(template(k), v); }
     }
     withGaps.sort((a, b) => b.fijo - a.fijo);                // la plantilla más concreta, primero
   }
@@ -73,6 +86,7 @@
     return lead + out + trail;
   }
   window.t = t;
+  window.conHuecos = conHuecos;
 
   const ATTRS = ["title", "placeholder", "aria-label", "data-tip"];
   const SKIP = new Set(["SCRIPT", "STYLE", "TEXTAREA", "CODE", "PRE"]);

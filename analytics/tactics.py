@@ -22,6 +22,7 @@ from .metrics import POSSESSION_MIN_FRAMES
 L, W = 105.0, 68.0
 
 TH = dict(
+    squad=11,               # jugadores que puede tener un equipo en el campo
     min_visible=7,          # jugadores de campo visibles para evaluar la forma del equipo
     min_visible_line=9,     # para la última línea hace falta ver a casi todos (si no, entra un medio)
     gk_gap_m=8.0,           # jugador en su área 8 m por detrás del siguiente = portero mal clasificado
@@ -30,10 +31,12 @@ TH = dict(
     long_block_s=2.0,
     stagger_m=7.0,          # escalón en la última línea
     stagger_s=1.5,
+    stagger_max_m=25.0,     # más no es un escalón: es un jugador mal seguido o del otro equipo
     cb_gap_m=18.0,          # hueco entre los dos defensas centrales
     cb_gap_s=1.5,
     zone_radius_m=15.0,     # zona del balón
     zone_diff=2,            # atacantes - defensores
+    zone_diff_max=5,        # «9 contra 0» junto al balón no pasa en un partido: es un reparto de equipos equivocado
     zone_s=1.0,
     narrow_m=25.0,          # ataque estrecho
     narrow_s=3.0,
@@ -57,10 +60,11 @@ def use_pitch(pitch) -> dict:
     L, W, BOX_D, BOX_HW = pitch.length, pitch.width, pitch.box_depth, pitch.box_half_w
     k = pitch.scale()
     th = dict(TH_F11)
-    for key in ("gk_gap_m", "long_block_m", "stagger_m", "cb_gap_m", "zone_radius_m", "narrow_m", "press_radius_m"):
+    for key in ("gk_gap_m", "long_block_m", "stagger_m", "stagger_max_m", "cb_gap_m", "zone_radius_m", "narrow_m", "press_radius_m"):
         th[key] = round(TH_F11[key] * k, 1)
     th["min_visible"] = pitch.min_visible(0.7)        # 11 → 7
     th["min_visible_line"] = pitch.min_visible(0.9)   # 11 → 9
+    th["squad"] = pitch.players
     th["recovery_players"] = pitch.min_visible(0.6)   # 11 → 6
     TH = th
     return th
@@ -249,6 +253,11 @@ def detect(tracks: pd.DataFrame, ball: pd.DataFrame, possession: pd.DataFrame,
     cb_who: dict[str, dict[int, list]] = {t: {} for t in teams}
     zone_who: dict[str, dict[int, tuple]] = {t: {} for t in teams}
 
+    # con más jugadores de un equipo de los que puede tener, el reparto de equipos falla en ese instante: no se juzga
+    people = tracks[tracks["role"].isin(["player", "goalkeeper"])].groupby(["frame", "team_label"]).size()
+    crowded = set(people[people > th["squad"]].index.get_level_values(0))
+    tracks = tracks[~tracks["frame"].isin(crowded)]
+
     for f, fr in tracks.groupby("frame"):
         f = int(f)
         for t, k in teams.items():
@@ -318,7 +327,7 @@ def detect(tracks: pd.DataFrame, ball: pd.DataFrame, possession: pd.DataFrame,
         sign = dirs[:, teams[t]]
         ball_g = np.where(sign > 0, bxy[:, 0], L - bxy[:, 0])
         own_half = ball_g < L / 2
-        m = defending & own_half & (stagger[t] > th["stagger_m"])
+        m = defending & own_half & (stagger[t] > th["stagger_m"]) & (stagger[t] <= th["stagger_max_m"])
         for s, e in _episodes(m, sec(th["stagger_s"]), gap):
             seg = stagger[t][s:e + 1]
             fpk = s + int(np.nanargmax(seg))
@@ -336,7 +345,7 @@ def detect(tracks: pd.DataFrame, ball: pd.DataFrame, possession: pd.DataFrame,
         # bajo presión) es falta de apoyos. Son situaciones distintas y se nombran distinto.
         for kind_m, mask, zarr, zwho in (("inferioridad_balon", defending, zone[t], zone_who[t]),
                                          ("salida_sin_apoyos", attacking, zone_att[t], zone_att_who[t])):
-            m = own_half & mask & (zarr >= th["zone_diff"])
+            m = own_half & mask & (zarr >= th["zone_diff"]) & (zarr <= th["zone_diff_max"])
             for s, e in _episodes(m, sec(th["zone_s"]), gap):
                 seg = zarr[s:e + 1]
                 fpk = s + int(np.nanargmax(seg))

@@ -103,10 +103,12 @@ html[lang="en"] .ptable tr.gk td:first-child::after { content: "goalkeeper"; }
 
 @media print {
   @page { size: A4; margin: 12mm; }
+  :root { color-scheme: light; }                       /* con el esquema oscuro, el margen de la hoja sale negro */
   html, body { background: #fff !important; }
   .no-print { display: none !important; }
   .report { margin: 0; padding: 0; max-width: none; gap: 0; }
-  .sheet { box-shadow: none; border-radius: 0; padding: 0 0 18px; margin-bottom: 18px; border-bottom: 1px solid #e3e9e6; break-inside: avoid; }
+  .sheet { box-shadow: none; border-radius: 0; padding: 18px 0; margin: 0; border-bottom: 1px solid #e3e9e6; }
+  .report > .sheet:first-of-type { padding-top: 0; }
   .sheet:last-child { border-bottom: 0; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
@@ -119,6 +121,9 @@ html[lang="en"] .ptable tr.gk td:first-child::after { content: "goalkeeper"; }
 @media print { .topbar, .actions { display: none !important; } .sheet { box-shadow: none; border-radius: 0; } .table-wrap { overflow: visible; } .ptable tr, .mom-row, .hl { break-inside: avoid; } }
 
 /* Dibujo y puestos */
+/* el dibujo, encima de su tabla: al lado, la tabla lo aplastaba hasta hacerlo desaparecer en el PDF */
+#rolesSheet .two { grid-template-columns: minmax(0, 1fr); }
+#rolesPitch { max-width: 480px; justify-self: center; }
 .r-form { font-size: 20px; margin: 0 0 4px; }
 .r-form b { font-variant-numeric: tabular-nums; }
 .r-form .sub { font-size: 12px; color: var(--ink-3); margin-left: 8px; }
@@ -140,4 +145,33 @@ html[lang="en"] .ptable tr.gk td:first-child::after { content: "goalkeeper"; }
   .ej-col:not(:has(.ej-print:not(:empty))) { display: none; }
   .ej-grid:not(:has(.ej-print:not(:empty))) { display: none; }
   body.breve .report > .sheet:not(:first-of-type):not(#ejSheet) { display: none !important; }
+  body.breve .ej-row.repe { display: none; }            /* una sola hoja: un ejemplo de cada aviso */
+  body.breve .kpi { padding: 8px 12px; }
+  body.breve .report { zoom: .9; }
+  .ej-grid { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+  body.breve .sheet { border-bottom: 0; }
+}
+
+/* Lo que dicen los datos */
+.hechos { list-style: none; margin: 0; padding: 0; }
+.hechos li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 7px 0; border-bottom: 1px solid var(--rule); }
+.hechos .h-txt { flex: 1 1 320px; }
+.hechos .h-ver { display: inline-flex; gap: 8px; font-variant-numeric: tabular-nums; }
+.hechos .btn { background: #fff; color: #13201a; border: 1px solid #c9d4ce; box-shadow: none; }
+.hechos .btn:hover { background: #f4f7f5; }
+.hechos .btn:disabled { opacity: .5; }
+.ej-grid { margin-top: 4px; }
+.ej-nota { margin: 18px 0 6px; }
+.r-aviso { background: #fdf4dc; color: #5c4300; border-radius: 8px; padding: 8px 12px; margin: 0 0 14px; }
+.cargando-nota { text-align: center; color: var(--ink-2); }
+body.cargando .report > section { display: none; }
+
+/* Papel: las hojas se llenan seguidas; lo que no se parte es cada título con lo suyo, cada gráfica y cada fila */
+@media print {
+  .sheet h2, .sheet h3 { break-after: avoid; }
+  .chart, .pitch-canvas, .two, .kpi-grid, #zonasMapa, .zonas-tramos figure, .hl, .ej-row, .hechos li, .mom-row, .mom-sum, .ptable tr, .caption, .ej-print { break-inside: avoid; }
+  #rolesSheet .two { display: block; break-inside: auto; }
+  #rolesPitch { display: block; margin: 0 auto 12px; }
+  .ptable thead { display: table-header-group; }
+  .ptable .sub { text-decoration: none; }
 }

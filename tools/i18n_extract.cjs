@@ -8,7 +8,7 @@ const fs = require("node:fs"), path = require("node:path"), vm = require("node:v
 const WEB = path.join(__dirname, "..", "web"), lee = (f) => fs.readFileSync(path.join(WEB, f), "utf8");
 // páginas del producto. Las de trabajo interno (anotador, etiquetar, revisar) están solo en español
 const ARCHIVOS = ["index.html", "en-directo.html", "partido.html", "informe.html", "calibrar.html", "equipos.html", "evolucion.html",
-  "primera-persona.html", "previa.html", ...["common", "notas", "library", "partido", "informe", "calibrar", "equipos", "evolucion", "coach",
+  "primera-persona.html", "previa.html", ...["common", "hechos", "notas", "library", "partido", "informe", "calibrar", "equipos", "evolucion", "coach",
     "cobertura", "revision-pases", "continuidad", "resumen", "primera-persona", "previa"].map((x) => `assets/${x}.js`), "servidor"]
   .filter((f) => f === "servidor" || fs.existsSync(path.join(WEB, f)));   // la edición pública no lleva todas las páginas
 
@@ -43,7 +43,7 @@ const CODIGO = /[{}=]|;\S|;$|=>|\(\)|\.js\b|\.json\b|^[#.][\w-]+$|px\b|rgba?\(|^
 // con el diccionario inglés de macOS: una palabra que no es inglesa y sale igual que entró está sin traducir
 const INGLES = fs.existsSync("/usr/share/dict/words") ? new Set(fs.readFileSync("/usr/share/dict/words", "utf8").toLowerCase().split("\n")) : null;
 // nombres propios, unidades y palabras de informática que no están en ese diccionario
-const VALE = new Set(`pizarra download deleted demo clips ríos qwen breeze espn gpx tcx csv json pdf mp4 api veo elo poisson modelos setup gps xml metrica sportscode kloppy aulafy github chrome safari edge brave
+const VALE = new Set(`pizarra download deleted demo clips ríos qwen breeze espn gpx tcx csv json pdf mp4 api veo elo poisson modelos setup gps xml metrica sportscode kloppy aulafy github openmmlab apache chrome safari edge brave
   premier league matchday wembley min seg beta sprints sprint km kmh online web app ios mac macs alt id ids docs github.com mundo deportivo guardian bbc alevín blob https http learntouseai gmail veo reeplayer fifa fps jack javi
   context setup.md readme data_contribution nacsport longomatch codeball socceraction hudl martj42 international_results openfootball calib garcía vs dfl bundesliga england won dataset dist`.split(/\s+/));
 function sueltas(antes, despues) {
