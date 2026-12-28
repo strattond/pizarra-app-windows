@@ -1,5 +1,24 @@
 # What's new
 
+## 0.12.0-win.4
+
+- **Update Pizarra from inside the app:** the library tells you when there is a new version. One button downloads it while you keep working, another restarts Pizarra. Matches, videos, calibrations, notes and models stay as they are, and a backup is made first. If the new version does not start, the previous one comes back. It works from this version on, so this one still has to be installed by hand.
+- **Pick some minutes and the whole page follows:** drag across the timeline, or type the minutes, and the figures, the zone map, players, events, moments and phases cover only that range.
+- **A report that says something to the coach:** sentences with what was measured (shots, box entries, reaction after losing the ball, the most frequent warning), each with its moments in the video. Key plays now include goals and shots on target.
+- **Clearer, faster report:** it appears right away, and the PDF no longer has black borders or half-empty pages.
+- **It warns you when not to trust it:** if the pitch is misplaced, if a team shows more players than possible or if the figures come from an earlier version.
+- **Names stay with their player after recalibrating.** When you calibrate with your own points, the app says whether the pitch matches across the whole video and which frames to mark if not.
+- **Fewer boots and hands taken for the ball:** if something unclear always stays on top of a player, it is not the ball. In labelled images of two matches, false balls drop from 8 to 3 and 135 of 136 real ones are kept. For matches you already analysed, press "Update figures".
+- **Kit colours in strong sun:** a brightly lit yellow was saved as white and both teams came out the same colour. "Update figures" corrects it too.
+- **Teams when the light changes:** if the sun goes down or clouds arrive, yellow can look white. When one team nearly disappears, Pizarra looks at the contrast between shirt and shorts. In the second half of one match, from about 75 to about 110 correct out of 131.
+- **The ball is the one that moves, and it is chosen by its path:** penalty spots, marks on the grass and spare balls no longer count. On held-out images from two matches it gets 70 of 75 right (67 before) and points at something else 4 times (22 before). Real plays are still missing.
+- **Magnifier for calibration:** up to 8× zoom to mark each line precisely, and correct marks on videos that are not 16:9.
+- **A pitch marked by hand now works for a full match,** and marking it is much quicker on long videos.
+- **The figures of a full match are worked out sooner:** the pitch check uses several cores.
+- **People watching from the touchline no longer count as players.** Anyone moving along the line can still appear.
+
+Download Pizarra-Windows-x64.zip and extract it to a new folder. Back up your library first. Open Pizarra.exe and download the models. Without an NVIDIA card, analyse short clips only: on a 4-core test PC, each second of video took more than 5 minutes. GPU speed and a complete 90-minute match on a Windows 11 PC have not been verified yet.
+
 ## 0.12.0-win.3
 
 - **Fewer false boxes:** boxes that are wide and low almost all the time are dropped: floodlights, fences and seated people (up to 2.4% of detections in one amateur match, without losing any of the 110 players checked). A player only seen lying on the ground, for a few frames, can be dropped too, and people standing by the touchline can still count as players.
