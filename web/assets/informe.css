@@ -175,3 +175,4 @@ body.cargando .report > section { display: none; }
   .ptable thead { display: table-header-group; }
   .ptable .sub { text-decoration: none; }
 }
+@media (max-width: 720px) { .h-ver a, a.t { display: inline-flex; align-items: center; min-height: 28px; min-width: 28px; } }   /* minutos: fáciles de tocar con el dedo */
